@@ -10,11 +10,11 @@
 #
 # 用法（在仓库根目录或 Heter-Bench 目录执行）:
 #   bash Heter-Bench/mixexp/scripts/real/run_exp3_real.sh
-#   CELL=chat ARMS="lru hc_full chain_lru" bash Heter-Bench/mixexp/scripts/real/run_exp3_real.sh
+#   CELL=chat ARMS="lru heter_cache s3_fifo tlru" bash Heter-Bench/mixexp/scripts/real/run_exp3_real.sh
 #
 # 环境变量:
 #   CELL               目标 cell（默认 chat；可用空格传多个，如 "scan struct chat agentic"）
-#   ARMS               要跑的实验臂（默认 "lru hc_full chain_lru"；可选 hc_norr / heter_rgate）
+#   ARMS               要跑的实验臂（默认 "lru heter_cache"；可选 s3_fifo / tlru）
 #   MAX_TOTAL_TOKENS   显存池大小（默认 198000）
 #   PORT               服务端口（默认 30000）
 #   WARMUP_S           预热统计过滤窗口秒数（默认 1000）
@@ -29,7 +29,7 @@ source "$BENCH_DIR/scripts/env.sh"
 source "$BENCH_DIR/scripts/config.sh"
 
 CELLS="${CELL:-chat}"
-ARMS="${ARMS:-lru hc_full chain_lru}"
+ARMS="${ARMS:-lru heter_cache}"
 MAX_TOTAL_TOKENS="${MAX_TOTAL_TOKENS:-198000}"
 PORT="${PORT:-30000}"
 WARMUP_S="${WARMUP_S:-1000}"
@@ -80,17 +80,8 @@ for cell in $CELLS; do
             lru)
                 POL="lru"
                 ;;
-            hc_full)
+            heter_cache)
                 POL="heter_cache"
-                POLICY_CFG='{"reuse":{"enabled":true}}'
-                ;;
-            hc_norr)
-                POL="heter_cache"
-                POLICY_CFG='{"reuse":{"enabled":false}}'
-                ;;
-            chain_lru)
-                POL="chain_lru"
-                POLICY_CFG='{"floor_tokens":8192,"weight":0.02,"gate":"multiturn","tail_first":true}'
                 ;;
             s3_fifo)
                 POL="s3_fifo"
@@ -98,10 +89,6 @@ for cell in $CELLS; do
             tlru)
                 POL="tlru"
                 POLICY_CFG='{"threshold":2048,"next_prompt_estimate":256}'
-                ;;
-            heter_rgate)
-                POL="heter_cache"
-                POLICY_CFG='{"regret_gate":{"enabled":true,"k":0.6,"r_min":0.3,"window_s":120,"priced_fallback":true,"floor_tokens":8192,"weight":0.02,"beta":1.0}}'
                 ;;
             *)
                 echo "❌ 不支持的 arm: $arm" >&2

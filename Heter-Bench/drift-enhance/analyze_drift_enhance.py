@@ -10,7 +10,7 @@ from typing import Dict, List, Optional
 
 HERE = pathlib.Path(__file__).resolve().parent
 STRUCT_RE = re.compile(r"^struct-v(\d+)-")
-ARM_ORDER = ["opt", "lru", "fifo", "lfu", "slru", "s3_fifo", "tlru", "heter_cache", "heter_rgate"]
+ARM_ORDER = ["opt", "lru", "fifo", "lfu", "slru", "s3_fifo", "tlru", "heter_cache"]
 FREQ_ARMS = ("lfu", "slru", "s3_fifo")
 BG_DIR_RE = re.compile(r"^bg_([0-9.]+)_s(\d+)$")
 

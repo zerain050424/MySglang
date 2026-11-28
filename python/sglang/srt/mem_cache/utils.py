@@ -57,7 +57,6 @@ from sglang.srt.mem_cache.evict_policy import (
     S3FIFOStrategy,
     SLRUStrategy,
     TLRUStrategy,
-    ChainLRUStrategy,
     HeterCacheStrategy
 )
 
@@ -73,7 +72,6 @@ _EVICTION_POLICY_FACTORIES: dict[str, Callable[..., EvictionStrategy]] = {
     "tlru": TLRUStrategy,
     "heter_cache": HeterCacheStrategy,
     "opt": OPTStrategy,
-    "chain_lru": ChainLRUStrategy,
 }
 
 

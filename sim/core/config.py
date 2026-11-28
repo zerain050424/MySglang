@@ -22,7 +22,6 @@ class SimConfig:
     verify: bool = True
     eviction_policy: str = "heter_cache"
     policy_config: Optional[dict] = None
-    chain_policy: Optional[dict] = None
     regret_gate: Optional[dict] = None
     opt_use_map: Optional[str] = None
     opt_cost_map: str = ""
@@ -43,9 +42,6 @@ def build_policy_config(cfg: SimConfig) -> Optional[Dict[str, Any]]:
                 "session_ttl_min_gaps": cfg.session_ttl_min_gaps,
             },
         }
-        if cfg.chain_policy is not None:
-            # Batch 2 删除旧臂前，heter_*chain 臂应在此响亮失败而非静默降级。
-            config["chain"] = cfg.chain_policy
         if cfg.regret_gate is not None:
             config["regret_gate"] = cfg.regret_gate
         return config

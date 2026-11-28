@@ -102,12 +102,12 @@ def service_model():
 
 
 def run_once(sessions, specs, policy, use_map=None, engine=None, service=None,
-             regret_gate=None, chain_policy=None, records_path=None,
+             regret_gate=None, records_path=None,
              policy_config=None):
     sim = Simulator(SimConfig(capacity=CAP, page_size=PAGE, eviction_policy=policy,
                               opt_use_map=use_map, seed=42, oversize="skip",
                               policy_config=policy_config,
-                              regret_gate=regret_gate, chain_policy=chain_policy))
+                              regret_gate=regret_gate))
     t0 = time.time()
     res = sim.run_engine(sessions, specs, scheduler=engine, service=service,
                          arrival_scale=1.0, wait_scale=1.0)
@@ -134,27 +134,6 @@ def _dump_records(res, out_path: pathlib.Path) -> None:
             d = dataclasses.asdict(r)
             d["dispatch_t"] = res.dispatched.get((r.session_id, r.turn))
             f.write(json.dumps(d, ensure_ascii=False) + "\n")
-
-
-_HG_FLOOR = 8192   # 锚下限先验 / pf floor（与 tail-stress 运行器同口径）
-_HG_WEIGHT = 0.02  # 缺口罚斜率
-
-
-def _rg_cfg(a) -> dict:
-    """后悔门 + PricedFallback（best_configs.md 档 A/B 推荐口径）。"""
-    return {
-        "enabled": True, "k": a.rg_k, "r_min": a.rg_rmin, "window_s": 120.0,
-        "priced_fallback": True, "floor_tokens": _HG_FLOOR,
-        "weight": _HG_WEIGHT, "beta": a.pf_beta,
-    }
-
-
-def _heter_chain_cfg() -> dict:
-    """heter 内队内 ChainEvict（ChainParams 生产默认）。"""
-    return {
-        "enabled": True, "floor_tokens": _HG_FLOOR, "weight": _HG_WEIGHT,
-        "min_gaps": 1, "tail_first": True, "expire_anchors": True,
-    }
 
 
 def slice_of(plan, t):
@@ -423,24 +402,17 @@ def matrix(a, engine, service):
         live = None
         for arm in a.arms.split(","):
             if arm != "opt":
-                # 臂 → (真实策略, regret_gate, chain_policy) 映射；未列出的臂
-                # （lru/lfu/fifo/slru/tlru/s3_fifo/heter_cache）按原名直通，不带额外配置。
-                policy, rg, cp, pcfg = arm, None, None, None
+                # 臂 → (策略, policy_config) 映射；未列出的臂
+                # （lru/lfu/fifo/slru/s3_fifo/heter_cache）按原名直通，不带额外配置。
+                policy, pcfg = arm, None
                 if arm == "tlru":
                     pcfg = {"threshold": 2048, "next_prompt_estimate": 256}
-                elif arm == "heter_rgate":
-                    # 后悔门 + ReuseScoreEvict（reuse 默认开）
-                    policy, rg = "heter_cache", _rg_cfg(a)
-                elif arm == "heter_rgate_chain":
-                    # 后悔门 + 队内 ChainEvict
-                    policy, rg, cp = "heter_cache", _rg_cfg(a), _heter_chain_cfg()
                 rec_path = ""
                 if a.records_dir:
                     rec_path = str(pathlib.Path(a.records_dir)
                                    / f"bg_{bg:g}_s{a.seed}" / f"{arm}.records.jsonl")
                 res, info = run_once(sessions, specs, policy, engine=engine,
-                                     service=service, regret_gate=rg,
-                                     chain_policy=cp, records_path=rec_path,
+                                     service=service, records_path=rec_path,
                                      policy_config=pcfg)
                 if base_res is None:
                     base_res, live = res, [s for s in sessions if (s.session_id, 0) in res.dispatched]
@@ -540,9 +512,6 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--stationary", action="store_true", help="跑稳态构成对照")
     ap.add_argument("--reverse", action="store_true", help="跑逆序路径依赖对照")
-    ap.add_argument("--rg-k", type=float, default=1.2)
-    ap.add_argument("--rg-rmin", type=float, default=0.3)
-    ap.add_argument("--pf-beta", type=float, default=1.0)
     ap.add_argument("--records-dir", default=str(REPO / "Heter-Bench" / "mixexp" / "result" / "sim_drift3_records"),
                     help="逐请求 records.jsonl 落盘目录（空字符串关闭）")
     a = ap.parse_args(argv)

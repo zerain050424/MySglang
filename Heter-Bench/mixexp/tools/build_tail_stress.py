@@ -117,19 +117,13 @@ def _dump_rows(rows, out_path: pathlib.Path) -> None:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
 
 
-def run_arm(sessions, specs, policy, cap, use_map=None, policy_config=None,
-            chain_policy=None, regret_gate=None):
+def run_arm(sessions, specs, policy, cap, use_map=None, policy_config=None):
     sim = Simulator(SimConfig(capacity=cap, page_size=PAGE, eviction_policy=policy,
                               opt_use_map=use_map, policy_config=policy_config,
-                              chain_policy=chain_policy, regret_gate=regret_gate,
                               seed=0, oversize="skip"))
     svc = ServiceModel(prefill_base_s=0.0, prefill_tokens_per_s=RATE, decode_tokens_per_s=40.0)
     res = sim.run_engine(sessions, specs, scheduler=EngineConfig(schedule_policy="fcfs"),
                          service=svc)
-    st = sim.cache.eviction_strategy
-    run_arm.last_gate_stats = (
-        st.regret_gate.stats() if getattr(st, "regret_gate", None) else None
-    )
     rows = []
     for r in res.records:
         if r.skipped or r.turn < 0:
@@ -181,30 +175,8 @@ def main(argv=None):
     ap.add_argument("--hot-gap", type=float, default=3.0)
     ap.add_argument("--warm-gap", type=float, default=45.0)
     ap.add_argument("--arms", default="lru,heter_cache,opt")
-    ap.add_argument("--floor", type=int, default=4096,
-                    help="chain_lru：浅段保护下限（token）")
-    ap.add_argument("--weight", type=float, default=0.01,
-                    help="chain_lru：缺口罚斜率（秒/token）")
-    ap.add_argument("--rg-window", type=float, default=120.0,
-                    help="heter_rgate：后悔滑窗 W（秒）")
-    ap.add_argument("--rg-k", type=float, default=1.0,
-                    help="heter_rgate：弃权阈值 = k × 已采样中位数")
-    ap.add_argument("--rg-rmin", type=float, default=0.5,
-                    help="heter_rgate：R 绝对下限")
-    ap.add_argument("--sla-chat", type=float, default=1.0,
-                    help="chain_lru：chat 锚罚乘数（类别公平旋钮）")
-    ap.add_argument("--sla-agentic", type=float, default=1.0)
-    ap.add_argument("--sla-struct", type=float, default=1.0)
-    ap.add_argument("--pf", action="store_true",
-                    help="heter_rgate：档 B——全弃权兑底换全局叶子定价")
-    ap.add_argument("--pf-floor", type=int, default=8192, help="档 B：锚下限先验")
-    ap.add_argument("--pf-weight", type=float, default=0.02, help="档 B：罚斜率")
     ap.add_argument("--records-dir", default=str(pathlib.Path(__file__).resolve().parents[1] / "result" / "sim_tail_stress_records"),
                     help="逐请求 records.jsonl 落盘目录（空字符串关闭）")
-    ap.add_argument("--pf-beta", type=float, default=1.0, help="档 B：R 归因加权系数")
-    ap.add_argument("--gate", default="rerode",
-                    choices=["none", "rerode", "multiturn"],
-                    help="chain_lru：浅段保护证据门（rerode=重读过；multiturn=再加会话回来过）")
     ap.add_argument("--json", default="")
     a = ap.parse_args(argv)
 
@@ -214,42 +186,16 @@ def main(argv=None):
           f"warm={a.n_warm}×8 轮(gap {a.warm_gap}s, 私有 12k) "
           f"cold={a.n_cold}×1 ({a.tpl} 共享 + {a.tail} 私有)")
     out = {}
-    chain_cfg = {
-        "floor_tokens": a.floor, "weight": a.weight, "gate": a.gate,
-        "sla": {"chat": a.sla_chat, "agentic": a.sla_agentic,
-                "struct": a.sla_struct},
-    }
-    heter_chain_cfg = {
-        "enabled": True, "floor_tokens": a.floor, "weight": a.weight,
-        "min_gaps": 1,
-    }
-    rgate_cfg = {
-        "enabled": True, "window_s": a.rg_window, "k": a.rg_k, "r_min": a.rg_rmin,
-        "priced_fallback": a.pf, "floor_tokens": a.pf_floor,
-        "weight": a.pf_weight, "beta": a.pf_beta,
-    }
     base_lru = base_lru_rows = None
     for arm in [x for x in a.arms.split(",") if x]:
         if arm != "opt":
-            if arm == "chain_lru":
-                cfg = chain_cfg
-            elif arm == "tlru":
+            if arm == "tlru":
                 cfg = {"threshold": 2048, "next_prompt_estimate": 256}
             else:
                 cfg = None
-            # heter_rgate_chain = 后悔门 + 队内 ChainEvict（与 exp3/drift3 同名臂对齐）
-            cp = heter_chain_cfg if arm in ("heter_chain", "heter_full",
-                                            "heter_rgate_chain") else None
-            rgc = rgate_cfg if arm in ("heter_rgate", "heter_full",
-                                       "heter_rgate_chain") else None
-            real = "heter_cache" if arm in ("heter_chain", "heter_rgate", "heter_full",
-                                            "heter_rgate_chain") else arm
-            res, rows = run_arm(sessions, specs, real, a.cap, policy_config=cfg,
-                                chain_policy=cp, regret_gate=rgc)
+            res, rows = run_arm(sessions, specs, arm, a.cap, policy_config=cfg)
             if a.records_dir:
                 _dump_rows(rows, pathlib.Path(a.records_dir) / f"{arm}.records.jsonl")
-            if arm == "heter_rgate" and run_arm.last_gate_stats:
-                print("  [rgate]", run_arm.last_gate_stats, flush=True)
             out[arm] = report(arm, res, rows)
             if arm == "lru":
                 base_lru = res
