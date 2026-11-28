@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import bisect
+from collections import deque
 import dataclasses
+import hashlib
 import json
 import logging
 import math
 import random
+import struct
 import time
-from typing import TYPE_CHECKING, Callable, Dict, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple, Union
 from sglang.srt.mem_cache.heter_cache.selector import queue_order as _queue_order
 from sglang.srt.mem_cache.heter_cache.selector import struct_tier
 from sglang.srt.mem_cache.heter_cache.utils import (
@@ -107,6 +110,358 @@ class SLRUStrategy(EvictionStrategy):
     def get_priority(self, node: TreeNode) -> Tuple[int, float]:
         is_protected = 1 if node.hit_count >= self.protected_threshold else 0
         return (is_protected, node.last_access_time)
+
+
+@dataclasses.dataclass
+class _S3Entry:
+    node: TreeNode
+    queue: "_S3Queue"
+    freq: int = 0
+    tokens: int = 0
+    prev: Optional["_S3Entry"] = None
+    next: Optional["_S3Entry"] = None
+
+
+class _S3Queue:
+    """O(1) doubly-linked FIFO queue tracking total resident tokens."""
+
+    def __init__(self, name: str):
+        self.name = name
+        self.head: Optional[_S3Entry] = None
+        self.tail: Optional[_S3Entry] = None
+        self.tokens: int = 0
+        self.count: int = 0
+
+    def append(self, entry: _S3Entry) -> None:
+        entry.queue = self
+        entry.prev = self.tail
+        entry.next = None
+        if self.tail is not None:
+            self.tail.next = entry
+        else:
+            self.head = entry
+        self.tail = entry
+        self.tokens += entry.tokens
+        self.count += 1
+
+    def remove(self, entry: _S3Entry) -> None:
+        if entry.queue is not self:
+            return
+        if entry.prev is not None:
+            entry.prev.next = entry.next
+        else:
+            self.head = entry.next
+        if entry.next is not None:
+            entry.next.prev = entry.prev
+        else:
+            self.tail = entry.prev
+        entry.prev = None
+        entry.next = None
+        self.tokens -= entry.tokens
+        self.count -= 1
+
+    def insert_before(self, target: _S3Entry, entry: _S3Entry) -> None:
+        if target.queue is not self:
+            self.append(entry)
+            return
+        entry.queue = self
+        entry.prev = target.prev
+        entry.next = target
+        if target.prev is not None:
+            target.prev.next = entry
+        else:
+            self.head = entry
+        target.prev = entry
+        self.tokens += entry.tokens
+        self.count += 1
+
+    def move_to_tail(self, entry: _S3Entry) -> None:
+        if entry.queue is not self or entry is self.tail:
+            return
+        self.remove(entry)
+        self.append(entry)
+
+    def clear(self) -> None:
+        cur = self.head
+        while cur is not None:
+            nxt = cur.next
+            cur.prev = None
+            cur.next = None
+            cur = nxt
+        self.head = None
+        self.tail = None
+        self.tokens = 0
+        self.count = 0
+
+
+class S3FIFOStrategy(EvictionStrategy):
+    """Faithful S3-FIFO (SOSP'23) three-queue (Small/Main/Ghost) eviction for RadixCache.
+
+    Tracks token occupancy across Small (S), Main (M), and Ghost (G) queues,
+    increments node frequency only on real reuse hits, preserves queue/freq across
+    RadixCache node splits, and skips non-leaf or locked nodes in-place.
+    """
+
+    _ROOT_DIGEST = b"\x00" * 8
+
+    def __init__(
+        self,
+        small_ratio: float = 0.1,
+        ghost_ratio: float = 0.9,
+        max_freq: int = 3,
+        ghost_chunk_tokens: int = 64,
+    ):
+        self.small_ratio = float(small_ratio)
+        self.ghost_ratio = float(ghost_ratio)
+        self.max_freq = int(max_freq)
+        self.ghost_chunk_tokens = int(ghost_chunk_tokens)
+        self._page_size = 1
+        self._small = _S3Queue("S")
+        self._main = _S3Queue("M")
+        self._entries: Dict[int, _S3Entry] = {}
+        self._ghost_queue: deque[Tuple[List[bytes], int]] = deque()
+        self._ghost_counts: Dict[bytes, int] = {}
+        self._ghost_tokens: int = 0
+
+    def bind_page_size(self, page_size: int) -> None:
+        self._page_size = max(1, int(page_size))
+
+    def get_priority(self, node: TreeNode) -> Tuple[int, float]:
+        raise NotImplementedError(
+            "S3FIFOStrategy uses stateful S/M/G eviction via RadixCache.evict"
+        )
+
+    def reset(self) -> None:
+        self._small.clear()
+        self._main.clear()
+        self._entries.clear()
+        self._ghost_queue.clear()
+        self._ghost_counts.clear()
+        self._ghost_tokens = 0
+
+    def _chunk_step(self) -> int:
+        p = max(1, self._page_size)
+        if self.ghost_chunk_tokens <= 0:
+            return p
+        return ((self.ghost_chunk_tokens + p - 1) // p) * p
+
+    def _tokens_to_bytes(self, tokens) -> bytes:
+        if hasattr(tokens, "tobytes"):
+            return tokens.tobytes()
+        return struct.pack(f"<{len(tokens)}q", *(int(t) for t in tokens))
+
+    def _compute_node_ghost_keys(
+        self, node: TreeNode, parent_hash: bytes
+    ) -> Tuple[List[bytes], bytes]:
+        raw_key = getattr(node, "key", None)
+        tokens = getattr(raw_key, "token_ids", raw_key)
+        if tokens is None or len(tokens) == 0:
+            return [], parent_hash
+
+        p = max(1, self._page_size)
+        step = self._chunk_step()
+        pos = int(getattr(node, "abs_start", 0))
+        n_tok = len(tokens)
+        offset = 0
+        cur_hash = parent_hash
+        keys: List[bytes] = []
+
+        while offset < n_tok:
+            next_page = ((pos // p) + 1) * p
+            take = min(n_tok - offset, next_page - pos)
+            cur_hash = hashlib.blake2b(
+                cur_hash + self._tokens_to_bytes(tokens[offset : offset + take]),
+                digest_size=8,
+            ).digest()
+            offset += take
+            pos += take
+            if pos % step == 0:
+                keys.append(struct.pack("<Q", pos) + cur_hash)
+
+        if not keys:
+            keys.append(struct.pack("<Q", pos) + cur_hash)
+        return keys, cur_hash
+
+    def _ensure_parent_hash(self, node: TreeNode) -> bytes:
+        parent = getattr(node, "parent", None)
+        if parent is None or getattr(parent, "parent", None) is None:
+            return self._ROOT_DIGEST
+        cached = getattr(parent, "_s3_end_hash", None)
+        if cached is not None:
+            return cached
+        chain = []
+        cur = parent
+        base_hash = self._ROOT_DIGEST
+        while cur is not None and getattr(cur, "parent", None) is not None:
+            h = getattr(cur, "_s3_end_hash", None)
+            if h is not None:
+                base_hash = h
+                break
+            chain.append(cur)
+            cur = cur.parent
+        for anc in reversed(chain):
+            _, base_hash = self._compute_node_ghost_keys(anc, base_hash)
+            anc._s3_end_hash = base_hash
+        return base_hash
+
+    def _node_ghost_keys(self, node: TreeNode) -> List[bytes]:
+        parent_hash = self._ensure_parent_hash(node)
+        keys, end_hash = self._compute_node_ghost_keys(node, parent_hash)
+        node._s3_end_hash = end_hash
+        return keys
+
+    def _record_ghost(self, node: TreeNode, tokens: int, ghost_limit: float) -> None:
+        if ghost_limit <= 0 or tokens <= 0:
+            return
+        keys = self._node_ghost_keys(node)
+        if not keys:
+            return
+        self._ghost_queue.append((keys, tokens))
+        self._ghost_tokens += tokens
+        for k in keys:
+            self._ghost_counts[k] = self._ghost_counts.get(k, 0) + 1
+        while self._ghost_tokens > ghost_limit and self._ghost_queue:
+            old_keys, old_tok = self._ghost_queue.popleft()
+            self._ghost_tokens -= old_tok
+            for k in old_keys:
+                cnt = self._ghost_counts.get(k, 0)
+                if cnt <= 1:
+                    self._ghost_counts.pop(k, None)
+                else:
+                    self._ghost_counts[k] = cnt - 1
+
+    @staticmethod
+    def _node_tokens(node: TreeNode) -> int:
+        val = getattr(node, "value", None)
+        return len(val) if val is not None else 0
+
+    def on_insert(self, node: TreeNode) -> None:
+        nid = id(node)
+        if nid in self._entries:
+            return
+        tokens = self._node_tokens(node)
+        keys = self._node_ghost_keys(node)
+        ghost_hit = False
+        for k in keys:
+            if k in self._ghost_counts:
+                ghost_hit = True
+                break
+        if ghost_hit:
+            for k in keys:
+                self._ghost_counts.pop(k, None)
+            target_q = self._main
+        else:
+            target_q = self._small
+        entry = _S3Entry(node=node, queue=target_q, freq=0, tokens=tokens)
+        target_q.append(entry)
+        self._entries[nid] = entry
+
+    def on_hit(self, node: TreeNode) -> None:
+        entry = self._entries.get(id(node))
+        if entry is not None:
+            entry.freq = min(entry.freq + 1, self.max_freq)
+
+    def on_split(self, new_parent: TreeNode, child: TreeNode) -> None:
+        new_parent._s3_end_hash = None
+        child_entry = self._entries.get(id(child))
+        if child_entry is None:
+            return
+        new_parent_tokens = self._node_tokens(new_parent)
+        new_child_tokens = self._node_tokens(child)
+        delta = new_child_tokens - child_entry.tokens
+        child_entry.tokens = new_child_tokens
+        child_entry.queue.tokens += delta
+
+        parent_entry = _S3Entry(
+            node=new_parent,
+            queue=child_entry.queue,
+            freq=child_entry.freq,
+            tokens=new_parent_tokens,
+        )
+        child_entry.queue.insert_before(child_entry, parent_entry)
+        self._entries[id(new_parent)] = parent_entry
+
+    def on_remove(self, node: TreeNode) -> None:
+        entry = self._entries.pop(id(node), None)
+        if entry is not None:
+            entry.queue.remove(entry)
+
+    def _evict_from_small(
+        self, evictable_leaves, small_limit: float, ghost_limit: float, enforce_limit: bool
+    ) -> Optional[TreeNode]:
+        cur = self._small.head
+        while cur is not None:
+            if enforce_limit and self._small.tokens < small_limit:
+                return None
+            nxt = cur.next
+            if cur.node not in evictable_leaves:
+                cur = nxt
+                continue
+            self._small.remove(cur)
+            if cur.freq >= 1:
+                cur.freq = 0
+                self._main.append(cur)
+                cur = nxt
+                continue
+            self._entries.pop(id(cur.node), None)
+            self._record_ghost(cur.node, cur.tokens, ghost_limit)
+            return cur.node
+        return None
+
+    def _evict_from_main(self, evictable_leaves) -> Optional[TreeNode]:
+        for _ in range(self.max_freq + 1):
+            n = self._main.count
+            if n == 0:
+                return None
+            cur = self._main.head
+            for _step in range(n):
+                if cur is None:
+                    break
+                nxt = cur.next
+                if cur.node not in evictable_leaves:
+                    cur = nxt
+                    continue
+                if cur.freq >= 1:
+                    cur.freq -= 1
+                    self._main.move_to_tail(cur)
+                    cur = nxt
+                    continue
+                self._main.remove(cur)
+                self._entries.pop(id(cur.node), None)
+                return cur.node
+        return None
+
+    def evict_one(
+        self, evictable_leaves, capacity: int = 0
+    ) -> Optional[TreeNode]:
+        if not evictable_leaves:
+            return None
+        cap = capacity if capacity > 0 else (self._small.tokens + self._main.tokens)
+        small_limit = self.small_ratio * cap
+        ghost_limit = self.ghost_ratio * cap
+
+        if self._small.tokens >= small_limit:
+            victim = self._evict_from_small(
+                evictable_leaves, small_limit, ghost_limit, enforce_limit=True
+            )
+            if victim is not None:
+                return victim
+
+        victim = self._evict_from_main(evictable_leaves)
+        if victim is not None:
+            return victim
+
+        victim = self._evict_from_small(
+            evictable_leaves, small_limit, ghost_limit, enforce_limit=False
+        )
+        if victim is not None:
+            return victim
+
+        victim = self._evict_from_main(evictable_leaves)
+        if victim is not None:
+            return victim
+
+        return min(evictable_leaves, key=lambda n: getattr(n, "id", 0))
 
 
 class ChainLRUStrategy(EvictionStrategy):

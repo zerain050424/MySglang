@@ -185,6 +185,7 @@ RADIX_EVICTION_POLICY_CHOICES = [
     "lru",
     "lfu",
     "slru",
+    "s3_fifo",
     "priority",
     "tlru",
     "heter_cache",

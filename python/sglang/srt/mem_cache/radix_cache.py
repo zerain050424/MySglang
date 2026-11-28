@@ -53,7 +53,11 @@ from sglang.srt.mem_cache.heter_cache.utils import (
     HeterCacheNodeTag,
     session_type_to_node_tag,
 )
-from sglang.srt.mem_cache.evict_policy import HeterCacheStrategy, OPTStrategy
+from sglang.srt.mem_cache.evict_policy import (
+    HeterCacheStrategy,
+    OPTStrategy,
+    S3FIFOStrategy,
+)
 from sglang.srt.mem_cache.utils import (
     get_eviction_strategy,
     split_node_hash_value,
@@ -297,6 +301,8 @@ class TreeNode:
         self.queue_tag = HeterCacheNodeTag.QTRANS  #归属队列类型
         self.is_decode = False
         self.session_id: Optional[str] = None # 节点归属的会话
+        self._tlru_cached_prefix_len: int = 0
+        self._tlru_history_len: int = 0
 
     @property
     def evicted(self): ## 节点是否已经被驱逐，判断依据是节点的值是否为None。
@@ -369,6 +375,15 @@ class RadixCache(BasePrefixCache):
         if opt is not None:
             opt.use_clock(self._now)
             opt.bind_page_size(self.page_size)
+        s3_fifo = (
+            self.eviction_strategy
+            if isinstance(self.eviction_strategy, S3FIFOStrategy)
+            else None
+        )
+        self._s3_fifo = s3_fifo
+        if s3_fifo is not None:
+            s3_fifo.bind_page_size(self.page_size)
+        self._tlru_bookkeeping = self.eviction_policy == "tlru"
         # 任何声明了 use_clock 的策略都统一接缓存时钟：节点时间戳（TreeNode
         # 创建 / match / insert）由本类盖，策略只做差值判断。两边不同源就是
         # 拿假 now 减真时间戳。
@@ -470,6 +485,8 @@ class RadixCache(BasePrefixCache):
     ##### Public API #####
 
     def reset(self):
+        if self._s3_fifo is not None:
+            self._s3_fifo.reset()
         if self.node_share is not None:
             self.node_share.reset()
         registry = getattr(self, "session_registry", None)
@@ -745,6 +762,27 @@ class RadixCache(BasePrefixCache):
 
         start_time = time.perf_counter()
         num_tokens = params.num_tokens
+        if self._s3_fifo is not None:
+            capacity = (
+                int(getattr(self.token_to_kv_pool_allocator, "size", 0) or 0)
+                if self.token_to_kv_pool_allocator is not None
+                else 0
+            )
+            num_evicted = 0
+            while num_evicted < num_tokens and self.evictable_leaves:
+                victim = self._s3_fifo.evict_one(
+                    self.evictable_leaves, capacity=capacity
+                )
+                if victim is None:
+                    break
+                self.token_to_kv_pool_allocator.free_segment(
+                    victim.value, start_pos=0
+                )
+                num_evicted += len(victim.value)
+                self._delete_leaf(victim)
+                self.kv_events.record_remove(victim)
+            self.update_eviction_metrics(num_evicted, start_time)
+            return EvictResult(num_tokens_evicted=num_evicted)
         # 排序后再进堆：``evictable_leaves`` 是 set，迭代序取决于对象地址，而
         # 仿真里同一请求命中的节点时间戳完全相同（平票极多）——平票时 heapq 会
         # 比较 nodes（``__lt__`` 比 last_access_time），输入序一变，淘汰序列就变，
@@ -938,6 +976,8 @@ class RadixCache(BasePrefixCache):
             # 「重读」只数 admission match：一次请求最多 +1，与它自己被写了多少遍
             # （写路径的 `_inc_hit_count`）无关。
             node.reuse_count += 1
+            if self._s3_fifo is not None:
+                self._s3_fifo.on_hit(node)
             if session_id is not None and session_id == getattr(node, "session_id", None):
                 node.reuse_self += 1
             else:
@@ -1021,6 +1061,13 @@ class RadixCache(BasePrefixCache):
            )
            if self.share_on_split is not None:
                self.share_on_split(new_node)
+           if self._s3_fifo is not None:
+               self._s3_fifo.on_split(new_node, child)
+           if self._tlru_bookkeeping:
+               new_node._tlru_cached_prefix_len = (
+                   new_node.parent._tlru_cached_prefix_len + split_len
+               )
+               new_node._tlru_history_len = child._tlru_history_len
 
            return new_node
 
@@ -1098,6 +1145,21 @@ class RadixCache(BasePrefixCache):
             new_node.session_id = session_id
             self.session_registry.attach(session_id, len(new_node.value)) ##插入新请求
             node.children[child_key] = new_node
+            if self._s3_fifo is not None:
+                self._s3_fifo.on_insert(new_node)
+            if self._tlru_bookkeeping:
+                new_node._tlru_cached_prefix_len = (
+                    node._tlru_cached_prefix_len + len(new_node.key)
+                )
+                if new_node._tlru_history_len < new_node._tlru_cached_prefix_len:
+                    new_node._tlru_history_len = new_node._tlru_cached_prefix_len
+                cur = node
+                while (
+                    cur is not None
+                    and cur._tlru_history_len < new_node._tlru_cached_prefix_len
+                ):
+                    cur._tlru_history_len = new_node._tlru_cached_prefix_len
+                    cur = cur.parent
 
             # 占用账本：只记新出现的 token,分裂路径不走这里（净变化为 0）。
             if self._record_insert is not None:
@@ -1137,6 +1199,8 @@ class RadixCache(BasePrefixCache):
 
     def _delete_leaf(self, node):
         # HeterCache：节点消亡的唯一原语，会话缺口在此累加（覆盖淘汰与释放两条路径）
+        if self._s3_fifo is not None:
+            self._s3_fifo.on_remove(node)
         self.session_registry.charge(node)
         key = node.key.child_key(self.page_size)
         v = node.parent.children.pop(key, None) ## 从父节点的children字典中删除当前节点，并返回删除的节点
