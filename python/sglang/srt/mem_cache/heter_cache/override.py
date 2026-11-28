@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Dict, Optional, Tuple
 import time
 from sglang.srt.mem_cache.heter_cache.utils import (
@@ -202,6 +203,12 @@ class PricedFallback:
                 st = self._registry.get(sid)
                 if st is not None and len(st.gaps) >= 2:
                     tau_n = min(3.0 * tau_q, max(0.5 * tau_q, median(st.gaps)))
+        elif queue == "struct" and self._share_of is not None:
+            s_max = float(getattr(self.params, "struct_share_scale_max", 1.0))
+            if s_max > 1.0:
+                share = max(0, int(self._share_of(node)))
+                if share > 0:
+                    tau_n = tau_q * min(s_max, 1.0 + math.log1p(share))
         elapsed = max(0.0, now - raw_lat)
         return now - (tau_ref / tau_n) * elapsed
 

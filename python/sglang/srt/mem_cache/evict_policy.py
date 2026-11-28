@@ -575,6 +575,8 @@ class HeterCacheStrategy(EvictionStrategy):
             return False
         if self.node_share.share_of(node) >= self.node_share.share_min:
             return False
+        if self.share.one_shot_include_struct:
+            return st.session_type in (SessionType.TRANS, SessionType.STRUCT)
         return st.session_type is SessionType.TRANS
 
     def one_shot_key(self, node) -> tuple:

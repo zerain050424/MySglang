@@ -222,6 +222,7 @@ class ShareParams:
     session_ttl_min_gaps: int = 3
     one_shot_idle_s: float = ONE_SHOT_IDLE_S
     one_shot_idle_pressure_s: float = ONE_SHOT_IDLE_PRESSURE_S
+    one_shot_include_struct: bool = False
 
     def __post_init__(self):
         if self.share_min < 2:
@@ -319,6 +320,7 @@ class RegretGateParams:
         default_factory=lambda: {"chat": 120.0, "agentic": 15.0, "struct": 120.0}
     )
     min_gaps: int = 1
+    struct_share_scale_max: float = 1.0
 
     def __post_init__(self):
         if self.window_s <= 0:
@@ -357,6 +359,10 @@ class RegretGateParams:
         if self.min_gaps < 1:
             raise ValueError(
                 f"regret_gate.min_gaps must be >= 1, got {self.min_gaps}"
+            )
+        if self.struct_share_scale_max < 1.0:
+            raise ValueError(
+                f"regret_gate.struct_share_scale_max must be >= 1.0, got {self.struct_share_scale_max}"
             )
         merged_floors = {"struct": 0, "agentic": 8192, "chat": 8192}
         if self.floor_by_queue:

@@ -33,17 +33,22 @@ class SimConfig:
 def build_policy_config(cfg: SimConfig) -> Optional[Dict[str, Any]]:
     """根据策略族生成传给缓存工厂的参数字典。"""
     if cfg.eviction_policy == "heter_cache":
-        config: Dict[str, Any] = {
-            "share": {
-                "ageing_mode": cfg.ageing_mode,
-                "session_ttl_k": cfg.session_ttl_k,
-                "session_ttl_min_s": cfg.session_ttl_min_s,
-                "session_ttl_max_s": cfg.session_ttl_max_s,
-                "session_ttl_min_gaps": cfg.session_ttl_min_gaps,
-            },
+        share_cfg: Dict[str, Any] = {
+            "ageing_mode": cfg.ageing_mode,
+            "session_ttl_k": cfg.session_ttl_k,
+            "session_ttl_min_s": cfg.session_ttl_min_s,
+            "session_ttl_max_s": cfg.session_ttl_max_s,
+            "session_ttl_min_gaps": cfg.session_ttl_min_gaps,
         }
+        config: Dict[str, Any] = {"share": share_cfg}
         if cfg.regret_gate is not None:
-            config["regret_gate"] = cfg.regret_gate
+            config["regret_gate"] = dict(cfg.regret_gate)
+        if cfg.policy_config:
+            for k, v in cfg.policy_config.items():
+                if isinstance(v, dict) and isinstance(config.get(k), dict):
+                    config[k] = {**config[k], **v}
+                else:
+                    config[k] = v
         return config
 
     if cfg.eviction_policy == "opt":
