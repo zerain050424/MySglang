@@ -92,6 +92,13 @@ for cell in $CELLS; do
                 POL="chain_lru"
                 POLICY_CFG='{"floor_tokens":8192,"weight":0.02,"gate":"multiturn","tail_first":true}'
                 ;;
+            s3_fifo)
+                POL="s3_fifo"
+                ;;
+            tlru)
+                POL="tlru"
+                POLICY_CFG='{"threshold":2048,"next_prompt_estimate":256}'
+                ;;
             heter_rgate)
                 POL="heter_cache"
                 POLICY_CFG='{"regret_gate":{"enabled":true,"k":0.6,"r_min":0.3,"window_s":120,"priced_fallback":true,"floor_tokens":8192,"weight":0.02,"beta":1.0}}'

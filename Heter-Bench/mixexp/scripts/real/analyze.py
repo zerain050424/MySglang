@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-BASELINES = ("lru", "lfu", "slru", "tlru")
+BASELINES = ("lru", "lfu", "slru", "tlru", "s3_fifo")
 FULL_ARM = "hc_full"
 
 

@@ -231,7 +231,12 @@ def main(argv=None):
     base_lru = base_lru_rows = None
     for arm in [x for x in a.arms.split(",") if x]:
         if arm != "opt":
-            cfg = chain_cfg if arm == "chain_lru" else None
+            if arm == "chain_lru":
+                cfg = chain_cfg
+            elif arm == "tlru":
+                cfg = {"threshold": 2048, "next_prompt_estimate": 256}
+            else:
+                cfg = None
             # heter_rgate_chain = 后悔门 + 队内 ChainEvict（与 exp3/drift3 同名臂对齐）
             cp = heter_chain_cfg if arm in ("heter_chain", "heter_full",
                                             "heter_rgate_chain") else None

@@ -239,8 +239,14 @@ def run_cell(cell: str, arms: list[str], args) -> dict:
                 svc=svc, eviction_policy="heter_cache",
                 regret_gate=_rg_cfg(args), chain_policy=_heter_chain_cfg(args),
             )
-        elif arm in ("lfu", "fifo", "slru"):
-            # 经典策略直通：eviction_policy 工厂表已注册，无需额外配置
+        elif arm == "tlru":
+            res = _run_once(
+                sessions, specs, cap=args.cap, page=args.page, seed=args.seed,
+                svc=svc, eviction_policy="tlru",
+                policy_config={"threshold": 2048, "next_prompt_estimate": 256},
+            )
+        elif arm in ("lfu", "fifo", "slru", "s3_fifo"):
+            # 经典/现代对比策略直通：eviction_policy 工厂表已注册，无需额外配置
             res = _run_once(
                 sessions, specs, cap=args.cap, page=args.page, seed=args.seed,
                 svc=svc, eviction_policy=arm,

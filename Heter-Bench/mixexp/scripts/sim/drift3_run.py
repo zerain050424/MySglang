@@ -102,9 +102,11 @@ def service_model():
 
 
 def run_once(sessions, specs, policy, use_map=None, engine=None, service=None,
-             regret_gate=None, chain_policy=None, records_path=None):
+             regret_gate=None, chain_policy=None, records_path=None,
+             policy_config=None):
     sim = Simulator(SimConfig(capacity=CAP, page_size=PAGE, eviction_policy=policy,
                               opt_use_map=use_map, seed=42, oversize="skip",
+                              policy_config=policy_config,
                               regret_gate=regret_gate, chain_policy=chain_policy))
     t0 = time.time()
     res = sim.run_engine(sessions, specs, scheduler=engine, service=service,
@@ -422,9 +424,11 @@ def matrix(a, engine, service):
         for arm in a.arms.split(","):
             if arm != "opt":
                 # 臂 → (真实策略, regret_gate, chain_policy) 映射；未列出的臂
-                # （lru/lfu/fifo/slru/heter_cache）按原名直通，不带额外配置。
-                policy, rg, cp = arm, None, None
-                if arm == "heter_rgate":
+                # （lru/lfu/fifo/slru/tlru/s3_fifo/heter_cache）按原名直通，不带额外配置。
+                policy, rg, cp, pcfg = arm, None, None, None
+                if arm == "tlru":
+                    pcfg = {"threshold": 2048, "next_prompt_estimate": 256}
+                elif arm == "heter_rgate":
                     # 后悔门 + ReuseScoreEvict（reuse 默认开）
                     policy, rg = "heter_cache", _rg_cfg(a)
                 elif arm == "heter_rgate_chain":
@@ -436,7 +440,8 @@ def matrix(a, engine, service):
                                    / f"bg_{bg:g}_s{a.seed}" / f"{arm}.records.jsonl")
                 res, info = run_once(sessions, specs, policy, engine=engine,
                                      service=service, regret_gate=rg,
-                                     chain_policy=cp, records_path=rec_path)
+                                     chain_policy=cp, records_path=rec_path,
+                                     policy_config=pcfg)
                 if base_res is None:
                     base_res, live = res, [s for s in sessions if (s.session_id, 0) in res.dispatched]
                 arm_rows[arm] = {"info": info, "phases": summarize_phases(plan, res)}
