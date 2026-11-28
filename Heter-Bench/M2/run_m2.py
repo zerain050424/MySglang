@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""M2（Mooncake FAST'25 + Qwen-Bailian）8 臂开环引擎仿真主控脚本。
+
+用法示例::
+
+    PYTHONPATH=.:python python3 Heter-Bench/M2/run_m2.py \\
+        --datasets mooncake,bailian \\
+        --arms lru,fifo,slru,lfu,s3_fifo,tlru,opt,heter_cache \\
+        --workers 4 --resume
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from typing import Any, Dict, List, Optional, Tuple
+
+_HERE = pathlib.Path(__file__).resolve()
+REPO = pathlib.Path(os.environ.get("SIM_REPO", _HERE.parents[2]))
+BENCH_DIR = REPO / "Heter-Bench"
+os.chdir(REPO)
+for _p in (str(REPO), str(REPO / "python"), str(_HERE.parent)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from analyze_m2 import ARM_ORDER, analyze_dataset, render_report  # noqa: E402
+from sim.analysis.opt_map import use_map_from_run, write_use_map  # noqa: E402
+from sim.core.config import SimConfig  # noqa: E402
+from sim.drivers.engine import EngineConfig  # noqa: E402
+from sim.simulator import Simulator  # noqa: E402
+from sim.workload.m2_trace import load_m2_sessions  # noqa: E402
+from sim.workload.service import ServiceModel  # noqa: E402
+
+DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
+    "mooncake": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 4_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 100_000.0,
+        "decode_tokens_per_s": 40.0,
+        "max_prefill_tokens": 131_072,
+    },
+    "bailian": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "bailian_ab_mix.jsonl",
+        "cap": 1_500_000,
+        "page_size": 16,
+        "prefill_tokens_per_s": 35_000.0,
+        "decode_tokens_per_s": 40.0,
+        "max_prefill_tokens": 131_072,
+    },
+}
+
+
+def _dump_records(res, out_path: pathlib.Path) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_suffix(".jsonl.tmp")
+    with tmp_path.open("w", encoding="utf-8") as fp:
+        for r in res.records:
+            fp.write(
+                json.dumps(
+                    {
+                        "t": r.t,
+                        "arrival_t": r.arrival_t,
+                        "dispatch_t": res.dispatched.get((r.session_id, r.turn)),
+                        "session_id": r.session_id,
+                        "turn": r.turn,
+                        "session_type": r.session_type,
+                        "task_name": r.task_name,
+                        "prompt_len": r.prompt_len,
+                        "hit": r.hit,
+                        "need": r.need,
+                        "out_len": r.out_len,
+                        "skipped": r.skipped,
+                    },
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+    tmp_path.replace(out_path)
+
+
+def _run_single_sim(
+    sessions,
+    ds_cfg: Dict[str, Any],
+    *,
+    eviction_policy: str,
+    policy_config: Optional[dict] = None,
+    opt_use_map: Optional[str] = None,
+    seed: int = 0,
+):
+    cfg = SimConfig(
+        capacity=int(ds_cfg["cap"]),
+        page_size=int(ds_cfg["page_size"]),
+        eviction_policy=eviction_policy,
+        policy_config=policy_config,
+        opt_use_map=opt_use_map,
+        seed=seed,
+        oversize="skip",
+    )
+    svc = ServiceModel(
+        prefill_base_s=0.0,
+        prefill_tokens_per_s=float(ds_cfg["prefill_tokens_per_s"]),
+        decode_tokens_per_s=float(ds_cfg["decode_tokens_per_s"]),
+    )
+    eng = EngineConfig(
+        schedule_policy="fcfs",
+        max_prefill_tokens=int(ds_cfg["max_prefill_tokens"]),
+    )
+    return Simulator(cfg).run_engine_open_loop(sessions, scheduler=eng, service=svc)
+
+
+def _run_arm_worker(
+    ds_name: str,
+    arm: str,
+    records_dir: str,
+    max_requests: int,
+    opt_iters: int,
+    seed: int,
+    resume: bool,
+) -> Tuple[str, str, float, float]:
+    """在独立子进程中执行单个 (dataset, arm) 实验并落盘 records.jsonl。"""
+    t0 = time.monotonic()
+    ds_cfg = DATASET_CONFIGS[ds_name]
+    ds_rec_dir = pathlib.Path(records_dir) / ds_name
+    rec_path = ds_rec_dir / f"{arm}.records.jsonl"
+    done_path = ds_rec_dir / f"{arm}.done.json"
+
+    if resume and rec_path.is_file() and done_path.is_file():
+        meta = json.loads(done_path.read_text(encoding="utf-8"))
+        return ds_name, arm, float(meta.get("hit_rate_pct", 0.0)), 0.0
+
+    sessions = load_m2_sessions(
+        str(ds_cfg["trace_path"]),
+        max_requests=max_requests,
+        use_source_as_task=True,
+    )
+
+    if arm == "opt":
+        # 用 LRU 作为初始时间轴种子执行 opt_iters 轮固定点迭代
+        prev_res = _run_single_sim(sessions, ds_cfg, eviction_policy="lru", seed=seed)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            map_path = str(pathlib.Path(tmpdir) / "use_map.json")
+            for _ in range(opt_iters):
+                umap = use_map_from_run(
+                    prev_res, sessions, page_size=int(ds_cfg["page_size"])
+                )
+                write_use_map(map_path, umap)
+                prev_res = _run_single_sim(
+                    sessions,
+                    ds_cfg,
+                    eviction_policy="opt",
+                    opt_use_map=map_path,
+                    seed=seed,
+                )
+        res = prev_res
+    elif arm == "tlru":
+        res = _run_single_sim(
+            sessions,
+            ds_cfg,
+            eviction_policy="tlru",
+            policy_config={"threshold": 2048, "next_prompt_estimate": 256},
+            seed=seed,
+        )
+    else:
+        res = _run_single_sim(sessions, ds_cfg, eviction_policy=arm, seed=seed)
+
+    _dump_records(res, rec_path)
+    elapsed = time.monotonic() - t0
+    hit_pct = round(res.hit_rate * 100.0, 4)
+    done_path.write_text(
+        json.dumps(
+            {
+                "dataset": ds_name,
+                "arm": arm,
+                "hit_rate_pct": hit_pct,
+                "requests": len(res.records),
+                "elapsed_s": round(elapsed, 2),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return ds_name, arm, hit_pct, elapsed
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run M2 8-arm open-loop engine experiments.")
+    parser.add_argument("--datasets", default="mooncake,bailian")
+    parser.add_argument("--arms", default=",".join(ARM_ORDER))
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--max-requests", type=int, default=-1)
+    parser.add_argument("--opt-iters", type=int, default=3)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--records-dir",
+        type=pathlib.Path,
+        default=pathlib.Path("/root/autodl-tmp/m2_results"),
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=pathlib.Path,
+        default=BENCH_DIR / "M2" / "result",
+    )
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+
+    datasets = [d.strip() for d in args.datasets.split(",") if d.strip()]
+    arms = [a.strip() for a in args.arms.split(",") if a.strip()]
+
+    for ds in datasets:
+        if ds not in DATASET_CONFIGS:
+            raise ValueError(f"未知数据集: {ds}")
+        p = DATASET_CONFIGS[ds]["trace_path"]
+        if not p.is_file():
+            raise FileNotFoundError(f"M2 数据集不存在: {p}")
+
+    tasks: List[Tuple[str, str]] = [(ds, arm) for ds in datasets for arm in arms]
+    print(f"[run_m2] Launching {len(tasks)} runs with workers={args.workers} (max_requests={args.max_requests})")
+
+    with ProcessPoolExecutor(max_workers=max(1, args.workers)) as pool:
+        futs = {
+            pool.submit(
+                _run_arm_worker,
+                ds,
+                arm,
+                str(args.records_dir),
+                args.max_requests,
+                args.opt_iters,
+                args.seed,
+                args.resume,
+            ): (ds, arm)
+            for ds, arm in tasks
+        }
+        for fut in as_completed(futs):
+            ds, arm = futs[fut]
+            ds_name, arm_name, hit_pct, elapsed = fut.result()
+            tag = "CACHED" if elapsed == 0.0 else f"{elapsed:.1f}s"
+            print(f"[run_m2] DONE {ds_name:8s} | {arm_name:11s} | hit={hit_pct:6.2f}% | {tag}", flush=True)
+
+    all_summaries: Dict[str, Any] = {}
+    all_buckets: Dict[str, Any] = {}
+    meta_used: Dict[str, Any] = {}
+    for ds in datasets:
+        cfg = DATASET_CONFIGS[ds]
+        meta_used[ds] = cfg
+        s, b = analyze_dataset(
+            ds,
+            args.records_dir / ds,
+            prefill_tokens_per_s=float(cfg["prefill_tokens_per_s"]),
+            arms=arms,
+        )
+        all_summaries[ds] = s
+        all_buckets[ds] = b
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "m2_summary.json").write_text(
+        json.dumps(all_summaries, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    (args.out_dir / "m2_buckets.json").write_text(
+        json.dumps(all_buckets, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    (args.out_dir / "REPORT.md").write_text(
+        render_report(all_summaries, all_buckets, meta_used), encoding="utf-8"
+    )
+    print(f"[run_m2] All reports saved to {args.out_dir}")
+
+
+if __name__ == "__main__":
+    main()

@@ -75,15 +75,25 @@ class EngineScheduler:
         self,
         lifecycle: RequestLifecycle,
         sessions: Iterable[Session],
-        specs: Iterable[TaskSpec],
+        specs: Iterable[TaskSpec] = (),
         *,
         scheduler: Optional[EngineConfig] = None,
         service: Optional[ServiceModel] = None,
+        open_loop: bool = False,
     ) -> None:
         self.lifecycle = lifecycle
         self.scheduler = scheduler or EngineConfig()
         self.service = service or ServiceModel()
-        self.plan = ArrivalPlan(list(sessions), list(specs))
+        self.open_loop = bool(open_loop)
+        session_list = list(sessions)
+        if self.open_loop:
+            self.plan = None
+            self._sessions = session_list
+            self._by_sid = {s.session_id: s for s in session_list}
+        else:
+            self.plan = ArrivalPlan(session_list, list(specs))
+            self._sessions = self.plan.sessions
+            self._by_sid = self.plan.by_sid
         self.reserve_policy: ReservePolicy = (
             LazyReserve() if self.scheduler.lazy_decode_alloc else EagerReserve()
         )
@@ -113,7 +123,7 @@ class EngineScheduler:
     ) -> None:
         while heap and heap[0][0] <= now + eps:
             due, _seq, sid, idx = heapq.heappop(heap)
-            session = self.plan.by_sid[sid]
+            session = self._by_sid[sid]
             waiting.append(
                 QueuedTurn(
                     turn=session.turns[idx - 1],
@@ -131,16 +141,25 @@ class EngineScheduler:
         wait_scale: float = 1.0,
     ) -> SimResult:
         """按引擎步推进仿真直至所有会话全部轮次完成。"""
-        if not self.plan.sessions:
+        if not self._sessions:
             return SimResult(records=[], summary={})
 
         self._wait_scale = wait_scale
-        width = max_total_len(self.plan.sessions)
+        width = max_total_len(self._sessions)
         self.lifecycle.prepare(width)
         self.lifecycle.tasks = {
-            s.session_id: s.task_name for s in self.plan.sessions
+            s.session_id: s.task_name for s in self._sessions
         }
-        heap = self.plan.init_heap(arrival_scale=arrival_scale)
+        if self.open_loop:
+            heap: List[Tuple[float, int, str, int]] = []
+            seq = 0
+            for s in self._sessions:
+                for idx, turn in enumerate(s.turns, start=1):
+                    heap.append((float(turn.t) * arrival_scale, seq, s.session_id, idx))
+                    seq += 1
+            heapq.heapify(heap)
+        else:
+            heap = self.plan.init_heap(arrival_scale=arrival_scale)
 
         waiting: List[QueuedTurn] = []
         running: List[ActiveReq] = []
@@ -320,6 +339,8 @@ class EngineScheduler:
         finish: float,
         heap: List[Tuple[float, int, str, int]],
     ) -> None:
+        if self.open_loop:
+            return
         queued = state.queued
         if queued is None:
             return

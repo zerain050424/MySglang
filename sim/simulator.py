@@ -93,6 +93,24 @@ class Simulator:
             service=service,
         ).run(arrival_scale=arrival_scale, wait_scale=wait_scale)
 
+    def run_engine_open_loop(
+        self,
+        sessions: Iterable[Session],
+        *,
+        scheduler: Optional[EngineConfig] = None,
+        service=None,
+        arrival_scale: float = 1.0,
+    ) -> SimResult:
+        """按静态 Turn.t 时间戳开环投递，结合引擎批预算与 Prefill 排队执行仿真。"""
+        return EngineScheduler(
+            self.lifecycle,
+            sessions,
+            (),
+            scheduler=scheduler or EngineConfig(),
+            service=service,
+            open_loop=True,
+        ).run(arrival_scale=arrival_scale)
+
     def result(self) -> SimResult:
         """返回当前生命周期的运行结果快照。"""
         return self.lifecycle.result()
