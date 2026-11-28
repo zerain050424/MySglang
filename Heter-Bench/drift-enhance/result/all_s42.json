@@ -1,0 +1,6806 @@
+{
+  "bg_0.5x_s42": {
+    "bg": 0.5,
+    "seed": 42,
+    "arms": {
+      "lru": {
+        "info": {
+          "hit_rate": 0.6797386135815618,
+          "requests": 6924,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 174735,
+          "prefill_steps": 6735,
+          "send_lag_p99_ms": 154.041,
+          "wall_s": 8.9
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 385823,
+            "hit_tokens": 195560,
+            "hit_rate": 0.5069,
+            "per_class": {
+              "agentic": 0.928,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 97112,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.3142,
+              "trans": 0.8808
+            },
+            "evicted_tokens": 27976,
+            "steady_hit_rate": 0.5069,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.5069
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2142197,
+            "hit_tokens": 1347584,
+            "hit_rate": 0.6291,
+            "per_class": {
+              "agentic": 0.946,
+              "chat": 0.8401,
+              "struct": 0.6669,
+              "trans": 0.0001,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 257309,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.5416,
+              "trans": 0.9199
+            },
+            "evicted_tokens": 931544,
+            "steady_hit_rate": 0.657,
+            "switch_cost_pp": -1.23,
+            "dominant_class": "struct",
+            "t90_s": 900,
+            "bins_300s": [
+              [
+                0,
+                0.6447
+              ],
+              [
+                300,
+                0.6432
+              ],
+              [
+                600,
+                0.5712
+              ],
+              [
+                900,
+                0.657
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 1925548,
+            "hit_tokens": 1232008,
+            "hit_rate": 0.6398,
+            "per_class": {
+              "agentic": 0.9388,
+              "chat": 0.8384,
+              "struct": 0.4188,
+              "trans": 0.0002,
+              "warm_chat": 0.7813
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.1619,
+              "trans": 0.8724
+            },
+            "evicted_tokens": 974448,
+            "steady_hit_rate": 0.6552,
+            "switch_cost_pp": -4.71,
+            "dominant_class": "warm_chat",
+            "t90_s": 240,
+            "bins_300s": [
+              [
+                0,
+                0.6081
+              ],
+              [
+                300,
+                0.6979
+              ],
+              [
+                600,
+                0.5786
+              ],
+              [
+                900,
+                0.6552
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2858442,
+            "hit_tokens": 2158560,
+            "hit_rate": 0.7552,
+            "per_class": {
+              "agentic": 0.9422,
+              "chat": 0.7429,
+              "struct": 0.3691,
+              "trans": 0.0001,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1586965,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.1543,
+              "trans": 0.9224
+            },
+            "evicted_tokens": 881968,
+            "steady_hit_rate": 0.7796,
+            "switch_cost_pp": -8.62,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.6934
+              ],
+              [
+                300,
+                0.7979
+              ],
+              [
+                600,
+                0.7345
+              ],
+              [
+                900,
+                0.7796
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 581903,
+            "hit_tokens": 377480,
+            "hit_rate": 0.6487,
+            "per_class": {
+              "agentic": 0.9564,
+              "chat": 0.8653,
+              "struct": 0.4845,
+              "trans": 0.0,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 243711,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2895,
+              "trans": 0.9438
+            },
+            "evicted_tokens": 250248,
+            "steady_hit_rate": 0.6487,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.6487
+              ]
+            ]
+          }
+        }
+      },
+      "fifo": {
+        "info": {
+          "hit_rate": 0.6797386135815618,
+          "requests": 6924,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 174735,
+          "prefill_steps": 6735,
+          "send_lag_p99_ms": 154.041,
+          "wall_s": 8.9
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 385823,
+            "hit_tokens": 195560,
+            "hit_rate": 0.5069,
+            "per_class": {
+              "agentic": 0.928,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 97112,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.3142,
+              "trans": 0.8808
+            },
+            "evicted_tokens": 27976,
+            "steady_hit_rate": 0.5069,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.5069
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2142197,
+            "hit_tokens": 1347584,
+            "hit_rate": 0.6291,
+            "per_class": {
+              "agentic": 0.946,
+              "chat": 0.8401,
+              "struct": 0.6669,
+              "trans": 0.0001,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 257309,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.5416,
+              "trans": 0.9199
+            },
+            "evicted_tokens": 931544,
+            "steady_hit_rate": 0.657,
+            "switch_cost_pp": -1.23,
+            "dominant_class": "struct",
+            "t90_s": 900,
+            "bins_300s": [
+              [
+                0,
+                0.6447
+              ],
+              [
+                300,
+                0.6432
+              ],
+              [
+                600,
+                0.5712
+              ],
+              [
+                900,
+                0.657
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 1925548,
+            "hit_tokens": 1232008,
+            "hit_rate": 0.6398,
+            "per_class": {
+              "agentic": 0.9388,
+              "chat": 0.8384,
+              "struct": 0.4188,
+              "trans": 0.0002,
+              "warm_chat": 0.7813
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.1619,
+              "trans": 0.8724
+            },
+            "evicted_tokens": 974584,
+            "steady_hit_rate": 0.6552,
+            "switch_cost_pp": -4.71,
+            "dominant_class": "warm_chat",
+            "t90_s": 240,
+            "bins_300s": [
+              [
+                0,
+                0.6081
+              ],
+              [
+                300,
+                0.6979
+              ],
+              [
+                600,
+                0.5786
+              ],
+              [
+                900,
+                0.6552
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2858442,
+            "hit_tokens": 2158560,
+            "hit_rate": 0.7552,
+            "per_class": {
+              "agentic": 0.9422,
+              "chat": 0.7429,
+              "struct": 0.3691,
+              "trans": 0.0001,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1586965,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.1543,
+              "trans": 0.9224
+            },
+            "evicted_tokens": 881832,
+            "steady_hit_rate": 0.7796,
+            "switch_cost_pp": -8.62,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.6934
+              ],
+              [
+                300,
+                0.7979
+              ],
+              [
+                600,
+                0.7345
+              ],
+              [
+                900,
+                0.7796
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 581903,
+            "hit_tokens": 377480,
+            "hit_rate": 0.6487,
+            "per_class": {
+              "agentic": 0.9564,
+              "chat": 0.8653,
+              "struct": 0.4845,
+              "trans": 0.0,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 243711,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2895,
+              "trans": 0.9438
+            },
+            "evicted_tokens": 250248,
+            "steady_hit_rate": 0.6487,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.6487
+              ]
+            ]
+          }
+        }
+      },
+      "lfu": {
+        "info": {
+          "hit_rate": 0.47228582390919843,
+          "requests": 6924,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 167234,
+          "prefill_steps": 6615,
+          "send_lag_p99_ms": 653.073,
+          "wall_s": 6.8
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 385823,
+            "hit_tokens": 195560,
+            "hit_rate": 0.5069,
+            "per_class": {
+              "agentic": 0.928,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 97112,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.3142,
+              "trans": 0.8808
+            },
+            "evicted_tokens": 24176,
+            "steady_hit_rate": 0.5069,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.5069
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2142197,
+            "hit_tokens": 1381792,
+            "hit_rate": 0.645,
+            "per_class": {
+              "agentic": 0.938,
+              "chat": 0.605,
+              "struct": 0.7178,
+              "trans": 0.0001,
+              "warm_chat": 0.8065
+            },
+            "per_class_tokens": {
+              "agentic": 257309,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.5866,
+              "trans": 0.8342
+            },
+            "evicted_tokens": 901136,
+            "steady_hit_rate": 0.6705,
+            "switch_cost_pp": -2.83,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.6422
+              ],
+              [
+                300,
+                0.6619
+              ],
+              [
+                600,
+                0.6062
+              ],
+              [
+                900,
+                0.6705
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 1921698,
+            "hit_tokens": 444360,
+            "hit_rate": 0.2312,
+            "per_class": {
+              "agentic": 0.9151,
+              "chat": 0.1439,
+              "struct": 0.7062,
+              "trans": 0.0,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 213132,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.2421,
+              "trans": 0.2248
+            },
+            "evicted_tokens": 1757240,
+            "steady_hit_rate": 0.2446,
+            "switch_cost_pp": 9.03,
+            "dominant_class": "warm_chat",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3349
+              ],
+              [
+                300,
+                0.2198
+              ],
+              [
+                600,
+                0.1396
+              ],
+              [
+                900,
+                0.2446
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2843375,
+            "hit_tokens": 1456088,
+            "hit_rate": 0.5121,
+            "per_class": {
+              "agentic": 0.8031,
+              "chat": 0.0736,
+              "struct": 0.6614,
+              "trans": 0.0,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 1571898,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.2527,
+              "trans": 0.5937
+            },
+            "evicted_tokens": 1569968,
+            "steady_hit_rate": 0.5555,
+            "switch_cost_pp": -26.91,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2865
+              ],
+              [
+                300,
+                0.5767
+              ],
+              [
+                600,
+                0.6637
+              ],
+              [
+                900,
+                0.5555
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 600820,
+            "hit_tokens": 270112,
+            "hit_rate": 0.4496,
+            "per_class": {
+              "agentic": 0.6503,
+              "chat": 0.0216,
+              "struct": 0.6247,
+              "trans": 0.0,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 262628,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.3516,
+              "trans": 0.5343
+            },
+            "evicted_tokens": 380800,
+            "steady_hit_rate": 0.4496,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.4496
+              ]
+            ]
+          }
+        }
+      },
+      "slru": {
+        "info": {
+          "hit_rate": 0.49915071693916885,
+          "requests": 6924,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 168099,
+          "prefill_steps": 6631,
+          "send_lag_p99_ms": 663.663,
+          "wall_s": 7.3
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 385823,
+            "hit_tokens": 195560,
+            "hit_rate": 0.5069,
+            "per_class": {
+              "agentic": 0.928,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 97112,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.3142,
+              "trans": 0.8808
+            },
+            "evicted_tokens": 27976,
+            "steady_hit_rate": 0.5069,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.5069
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2142197,
+            "hit_tokens": 1392040,
+            "hit_rate": 0.6498,
+            "per_class": {
+              "agentic": 0.9451,
+              "chat": 0.7966,
+              "struct": 0.7043,
+              "trans": 0.0001,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 257309,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.5753,
+              "trans": 0.8914
+            },
+            "evicted_tokens": 891552,
+            "steady_hit_rate": 0.668,
+            "switch_cost_pp": -1.27,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.6553
+              ],
+              [
+                300,
+                0.6758
+              ],
+              [
+                600,
+                0.5991
+              ],
+              [
+                900,
+                0.668
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 1921698,
+            "hit_tokens": 497272,
+            "hit_rate": 0.2588,
+            "per_class": {
+              "agentic": 0.9264,
+              "chat": 0.2379,
+              "struct": 0.7062,
+              "trans": 0.0,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 213132,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.2498,
+              "trans": 0.2638
+            },
+            "evicted_tokens": 1700736,
+            "steady_hit_rate": 0.2707,
+            "switch_cost_pp": 7.29,
+            "dominant_class": "warm_chat",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3435
+              ],
+              [
+                300,
+                0.2564
+              ],
+              [
+                600,
+                0.1745
+              ],
+              [
+                900,
+                0.2707
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2846324,
+            "hit_tokens": 1552296,
+            "hit_rate": 0.5454,
+            "per_class": {
+              "agentic": 0.8491,
+              "chat": 0.1533,
+              "struct": 0.6537,
+              "trans": 0.0,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 1574847,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.2563,
+              "trans": 0.6332
+            },
+            "evicted_tokens": 1477768,
+            "steady_hit_rate": 0.5966,
+            "switch_cost_pp": -29.04,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.3061
+              ],
+              [
+                300,
+                0.6136
+              ],
+              [
+                600,
+                0.6993
+              ],
+              [
+                900,
+                0.5966
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 597871,
+            "hit_tokens": 321368,
+            "hit_rate": 0.5375,
+            "per_class": {
+              "agentic": 0.8622,
+              "chat": 0.1226,
+              "struct": 0.5737,
+              "trans": 0.0001,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 259679,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.3318,
+              "trans": 0.7084
+            },
+            "evicted_tokens": 323336,
+            "steady_hit_rate": 0.5375,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.5375
+              ]
+            ]
+          }
+        }
+      },
+      "s3_fifo": {
+        "info": {
+          "hit_rate": 0.620883217455238,
+          "requests": 6924,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 172515,
+          "prefill_steps": 6734,
+          "send_lag_p99_ms": 173.842,
+          "wall_s": 8.9
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 385823,
+            "hit_tokens": 195560,
+            "hit_rate": 0.5069,
+            "per_class": {
+              "agentic": 0.928,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 97112,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.3142,
+              "trans": 0.8808
+            },
+            "evicted_tokens": 27976,
+            "steady_hit_rate": 0.5069,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.5069
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2142197,
+            "hit_tokens": 1405456,
+            "hit_rate": 0.6561,
+            "per_class": {
+              "agentic": 0.9373,
+              "chat": 0.7856,
+              "struct": 0.7193,
+              "trans": 0.0,
+              "warm_chat": 0.805
+            },
+            "per_class_tokens": {
+              "agentic": 257309,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.5876,
+              "trans": 0.8779
+            },
+            "evicted_tokens": 876808,
+            "steady_hit_rate": 0.6744,
+            "switch_cost_pp": -1.91,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.6553
+              ],
+              [
+                300,
+                0.6746
+              ],
+              [
+                600,
+                0.62
+              ],
+              [
+                900,
+                0.6744
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 1925548,
+            "hit_tokens": 1017224,
+            "hit_rate": 0.5283,
+            "per_class": {
+              "agentic": 0.9255,
+              "chat": 0.5185,
+              "struct": 0.4352,
+              "trans": 0.0,
+              "warm_chat": 0.7091
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.1628,
+              "trans": 0.715
+            },
+            "evicted_tokens": 1186088,
+            "steady_hit_rate": 0.511,
+            "switch_cost_pp": 3.86,
+            "dominant_class": "warm_chat",
+            "t90_s": 240,
+            "bins_300s": [
+              [
+                0,
+                0.5496
+              ],
+              [
+                300,
+                0.6085
+              ],
+              [
+                600,
+                0.444
+              ],
+              [
+                900,
+                0.511
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2850954,
+            "hit_tokens": 1918000,
+            "hit_rate": 0.6728,
+            "per_class": {
+              "agentic": 0.9102,
+              "chat": 0.3633,
+              "struct": 0.2076,
+              "trans": 0.0,
+              "warm_chat": 0.7687
+            },
+            "per_class_tokens": {
+              "agentic": 1579477,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.0833,
+              "trans": 0.8463
+            },
+            "evicted_tokens": 1114056,
+            "steady_hit_rate": 0.7222,
+            "switch_cost_pp": -15.63,
+            "dominant_class": "agentic",
+            "t90_s": 180,
+            "bins_300s": [
+              [
+                0,
+                0.566
+              ],
+              [
+                300,
+                0.7217
+              ],
+              [
+                600,
+                0.6668
+              ],
+              [
+                900,
+                0.7222
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 589391,
+            "hit_tokens": 324880,
+            "hit_rate": 0.5512,
+            "per_class": {
+              "agentic": 0.9433,
+              "chat": 0.4676,
+              "struct": 0.2932,
+              "trans": 0.0,
+              "warm_chat": 0.5623
+            },
+            "per_class_tokens": {
+              "agentic": 251199,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1731,
+              "trans": 0.8618
+            },
+            "evicted_tokens": 311448,
+            "steady_hit_rate": 0.5512,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.5512
+              ]
+            ]
+          }
+        }
+      },
+      "tlru": {
+        "info": {
+          "hit_rate": 0.49355341288204657,
+          "requests": 6924,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 167795,
+          "prefill_steps": 6713,
+          "send_lag_p99_ms": 181.259,
+          "wall_s": 6.2
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 385823,
+            "hit_tokens": 195560,
+            "hit_rate": 0.5069,
+            "per_class": {
+              "agentic": 0.928,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 97112,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.3142,
+              "trans": 0.8808
+            },
+            "evicted_tokens": 24160,
+            "steady_hit_rate": 0.5069,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.5069
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2142197,
+            "hit_tokens": 1345520,
+            "hit_rate": 0.6281,
+            "per_class": {
+              "agentic": 0.7307,
+              "chat": 0.1744,
+              "struct": 0.7746,
+              "trans": 0.0,
+              "warm_chat": 0.7589
+            },
+            "per_class_tokens": {
+              "agentic": 257309,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.6193,
+              "trans": 0.6595
+            },
+            "evicted_tokens": 938192,
+            "steady_hit_rate": 0.693,
+            "switch_cost_pp": -2.74,
+            "dominant_class": "struct",
+            "t90_s": 1020,
+            "bins_300s": [
+              [
+                0,
+                0.6655
+              ],
+              [
+                300,
+                0.5998
+              ],
+              [
+                600,
+                0.5582
+              ],
+              [
+                900,
+                0.693
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 1917922,
+            "hit_tokens": 706488,
+            "hit_rate": 0.3684,
+            "per_class": {
+              "agentic": 0.5739,
+              "chat": 0.0769,
+              "struct": 0.6487,
+              "trans": 0.0,
+              "warm_chat": 0.6355
+            },
+            "per_class_tokens": {
+              "agentic": 209356,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.2162,
+              "trans": 0.4621
+            },
+            "evicted_tokens": 1492256,
+            "steady_hit_rate": 0.4105,
+            "switch_cost_pp": -3.31,
+            "dominant_class": "warm_chat",
+            "t90_s": 240,
+            "bins_300s": [
+              [
+                0,
+                0.3775
+              ],
+              [
+                300,
+                0.4136
+              ],
+              [
+                600,
+                0.2512
+              ],
+              [
+                900,
+                0.4105
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2842395,
+            "hit_tokens": 1337776,
+            "hit_rate": 0.4707,
+            "per_class": {
+              "agentic": 0.5568,
+              "chat": 0.0873,
+              "struct": 0.5383,
+              "trans": 0.0,
+              "warm_chat": 0.7148
+            },
+            "per_class_tokens": {
+              "agentic": 1571833,
+              "chat": 293572,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.2068,
+              "trans": 0.5532
+            },
+            "evicted_tokens": 1686608,
+            "steady_hit_rate": 0.4507,
+            "switch_cost_pp": -0.28,
+            "dominant_class": "agentic",
+            "t90_s": 420,
+            "bins_300s": [
+              [
+                0,
+                0.4479
+              ],
+              [
+                300,
+                0.5093
+              ],
+              [
+                600,
+                0.4718
+              ],
+              [
+                900,
+                0.4507
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 605576,
+            "hit_tokens": 314360,
+            "hit_rate": 0.5191,
+            "per_class": {
+              "agentic": 0.7253,
+              "chat": 0.0826,
+              "struct": 0.663,
+              "trans": 0.0,
+              "warm_chat": 0.5
+            },
+            "per_class_tokens": {
+              "agentic": 266469,
+              "chat": 61706,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.3786,
+              "trans": 0.6357
+            },
+            "evicted_tokens": 336392,
+            "steady_hit_rate": 0.5191,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.5191
+              ]
+            ]
+          }
+        }
+      },
+      "heter_cache": {
+        "info": {
+          "hit_rate": 0.6930139928908625,
+          "requests": 6924,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 175138,
+          "prefill_steps": 6758,
+          "send_lag_p99_ms": 147.289,
+          "wall_s": 21.2,
+          "regret_gate_stats": {
+            "joins": 39,
+            "cheapest_pick": 0
+          }
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 385823,
+            "hit_tokens": 195560,
+            "hit_rate": 0.5069,
+            "per_class": {
+              "agentic": 0.928,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 97112,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "agentic": 0.9319,
+              "chat": 0.7376,
+              "struct": 0.969,
+              "trans": 0.0
+            },
+            "evicted_tokens": 27536,
+            "steady_hit_rate": 0.5069,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.5069
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2142197,
+            "hit_tokens": 1425624,
+            "hit_rate": 0.6655,
+            "per_class": {
+              "agentic": 0.946,
+              "chat": 0.8895,
+              "struct": 0.7208,
+              "trans": 0.0001,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 257309,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "agentic": 0.9504,
+              "chat": 0.89,
+              "struct": 0.9675,
+              "trans": 0.0
+            },
+            "evicted_tokens": 855576,
+            "steady_hit_rate": 0.7032,
+            "switch_cost_pp": -4.76,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.6557
+              ],
+              [
+                300,
+                0.6801
+              ],
+              [
+                600,
+                0.6252
+              ],
+              [
+                900,
+                0.7032
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 1925548,
+            "hit_tokens": 1228288,
+            "hit_rate": 0.6379,
+            "per_class": {
+              "agentic": 0.9394,
+              "chat": 0.7725,
+              "struct": 0.6323,
+              "trans": 0.0,
+              "warm_chat": 0.7479
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "agentic": 0.9369,
+              "chat": 0.8149,
+              "struct": 0.9688,
+              "trans": 0.0
+            },
+            "evicted_tokens": 976440,
+            "steady_hit_rate": 0.6658,
+            "switch_cost_pp": -5.47,
+            "dominant_class": "warm_chat",
+            "t90_s": 300,
+            "bins_300s": [
+              [
+                0,
+                0.6111
+              ],
+              [
+                300,
+                0.6844
+              ],
+              [
+                600,
+                0.5682
+              ],
+              [
+                900,
+                0.6658
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2858442,
+            "hit_tokens": 2173000,
+            "hit_rate": 0.7602,
+            "per_class": {
+              "agentic": 0.9335,
+              "chat": 0.7951,
+              "struct": 0.4384,
+              "trans": 0.0,
+              "warm_chat": 0.8265
+            },
+            "per_class_tokens": {
+              "agentic": 1586965,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "agentic": 0.9403,
+              "chat": 0.8621,
+              "struct": 0.9678,
+              "trans": 0.0
+            },
+            "evicted_tokens": 867208,
+            "steady_hit_rate": 0.7819,
+            "switch_cost_pp": -8.32,
+            "dominant_class": "agentic",
+            "t90_s": 480,
+            "bins_300s": [
+              [
+                0,
+                0.6987
+              ],
+              [
+                300,
+                0.798
+              ],
+              [
+                600,
+                0.7523
+              ],
+              [
+                900,
+                0.7819
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 581903,
+            "hit_tokens": 395576,
+            "hit_rate": 0.6798,
+            "per_class": {
+              "agentic": 0.9647,
+              "chat": 0.8663,
+              "struct": 0.5865,
+              "trans": 0.0,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 243711,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "agentic": 0.9646,
+              "chat": 0.8881,
+              "struct": 0.969,
+              "trans": 0.0
+            },
+            "evicted_tokens": 232808,
+            "steady_hit_rate": 0.6798,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.6798
+              ]
+            ]
+          }
+        }
+      },
+      "opt": {
+        "info": {
+          "hit_rate": 0.7628522764466523,
+          "requests": 6924,
+          "map_lookups": 80242999,
+          "map_misses": 0,
+          "steps": 177738,
+          "prefill_steps": 6754,
+          "send_lag_p99_ms": 100.864,
+          "wall_s": 72.6,
+          "time_axis_iter": 3,
+          "residual": 1481
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 385823,
+            "hit_tokens": 195560,
+            "hit_rate": 0.5069,
+            "per_class": {
+              "agentic": 0.928,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 97112,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.3142,
+              "trans": 0.8808
+            },
+            "evicted_tokens": 26200,
+            "steady_hit_rate": 0.5069,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.5069
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2142197,
+            "hit_tokens": 1608368,
+            "hit_rate": 0.7508,
+            "per_class": {
+              "agentic": 0.946,
+              "chat": 0.9432,
+              "struct": 0.8524,
+              "trans": 0.0007,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 257309,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.6971,
+              "trans": 0.9243
+            },
+            "evicted_tokens": 674800,
+            "steady_hit_rate": 0.8129,
+            "switch_cost_pp": -12.11,
+            "dominant_class": "struct",
+            "t90_s": 1020,
+            "bins_300s": [
+              [
+                0,
+                0.6918
+              ],
+              [
+                300,
+                0.7637
+              ],
+              [
+                600,
+                0.7425
+              ],
+              [
+                900,
+                0.8129
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 1925548,
+            "hit_tokens": 1410024,
+            "hit_rate": 0.7323,
+            "per_class": {
+              "agentic": 0.9511,
+              "chat": 0.9371,
+              "struct": 0.9197,
+              "trans": 0.0014,
+              "warm_chat": 0.7813
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.3776,
+              "trans": 0.8907
+            },
+            "evicted_tokens": 796000,
+            "steady_hit_rate": 0.7603,
+            "switch_cost_pp": -7.87,
+            "dominant_class": "warm_chat",
+            "t90_s": 240,
+            "bins_300s": [
+              [
+                0,
+                0.6817
+              ],
+              [
+                300,
+                0.7692
+              ],
+              [
+                600,
+                0.6931
+              ],
+              [
+                900,
+                0.7603
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2858442,
+            "hit_tokens": 2339736,
+            "hit_rate": 0.8185,
+            "per_class": {
+              "agentic": 0.9422,
+              "chat": 0.9491,
+              "struct": 0.8306,
+              "trans": 0.0015,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1586965,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.3783,
+              "trans": 0.9287
+            },
+            "evicted_tokens": 698824,
+            "steady_hit_rate": 0.798,
+            "switch_cost_pp": 1.1,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.809
+              ],
+              [
+                300,
+                0.8546
+              ],
+              [
+                600,
+                0.8056
+              ],
+              [
+                900,
+                0.798
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 581903,
+            "hit_tokens": 431720,
+            "hit_rate": 0.7419,
+            "per_class": {
+              "agentic": 0.9647,
+              "chat": 0.9343,
+              "struct": 0.7905,
+              "trans": 0.0001,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 243711,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.4804,
+              "trans": 0.9504
+            },
+            "evicted_tokens": 195984,
+            "steady_hit_rate": 0.7419,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.7419
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "phase_hit": {
+      "warmup": {
+        "lru": 0.5069,
+        "fifo": 0.5069,
+        "lfu": 0.5069,
+        "slru": 0.5069,
+        "s3_fifo": 0.5069,
+        "tlru": 0.5069,
+        "heter_cache": 0.5069,
+        "opt": 0.5069,
+        "opt_minus_heter": 0.0
+      },
+      "p1": {
+        "lru": 0.6291,
+        "fifo": 0.6291,
+        "lfu": 0.645,
+        "slru": 0.6498,
+        "s3_fifo": 0.6561,
+        "tlru": 0.6281,
+        "heter_cache": 0.6655,
+        "opt": 0.7508,
+        "opt_minus_heter": 8.53
+      },
+      "p2": {
+        "lru": 0.6398,
+        "fifo": 0.6398,
+        "lfu": 0.2312,
+        "slru": 0.2588,
+        "s3_fifo": 0.5283,
+        "tlru": 0.3684,
+        "heter_cache": 0.6379,
+        "opt": 0.7323,
+        "opt_minus_heter": 9.44
+      },
+      "p3": {
+        "lru": 0.7552,
+        "fifo": 0.7552,
+        "lfu": 0.5121,
+        "slru": 0.5454,
+        "s3_fifo": 0.6728,
+        "tlru": 0.4707,
+        "heter_cache": 0.7602,
+        "opt": 0.8185,
+        "opt_minus_heter": 5.83
+      },
+      "cooldown": {
+        "lru": 0.6487,
+        "fifo": 0.6487,
+        "lfu": 0.4496,
+        "slru": 0.5375,
+        "s3_fifo": 0.5512,
+        "tlru": 0.5191,
+        "heter_cache": 0.6798,
+        "opt": 0.7419,
+        "opt_minus_heter": 6.21
+      }
+    },
+    "reverse": {
+      "lru": {
+        "hit_rate": 0.6735,
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 300153,
+            "hit_tokens": 107672,
+            "hit_rate": 0.3587,
+            "per_class": {
+              "chat": 0.8738,
+              "struct": 0.459,
+              "trans": 0.0,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "chat": 22752,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2789,
+              "trans": 0.849
+            },
+            "evicted_tokens": 32696,
+            "steady_hit_rate": 0.3587,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.3587
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2467858,
+            "hit_tokens": 1879712,
+            "hit_rate": 0.7617,
+            "per_class": {
+              "agentic": 0.942,
+              "chat": 0.9028,
+              "struct": 0.4614,
+              "trans": 0.0001,
+              "warm_chat": 0.8176
+            },
+            "per_class_tokens": {
+              "agentic": 1519452,
+              "chat": 140916,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 246000
+            },
+            "per_type": {
+              "none": 0.208,
+              "trans": 0.9306
+            },
+            "evicted_tokens": 739528,
+            "steady_hit_rate": 0.7793,
+            "switch_cost_pp": -10.98,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.6695
+              ],
+              [
+                300,
+                0.7979
+              ],
+              [
+                600,
+                0.7571
+              ],
+              [
+                900,
+                0.7793
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2088567,
+            "hit_tokens": 1384480,
+            "hit_rate": 0.6629,
+            "per_class": {
+              "agentic": 0.9541,
+              "chat": 0.8429,
+              "struct": 0.3531,
+              "trans": 0.0002,
+              "warm_chat": 0.777
+            },
+            "per_class_tokens": {
+              "agentic": 437246,
+              "chat": 532466,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 556500
+            },
+            "per_type": {
+              "none": 0.1361,
+              "trans": 0.8917
+            },
+            "evicted_tokens": 980512,
+            "steady_hit_rate": 0.6552,
+            "switch_cost_pp": 4.2,
+            "dominant_class": "warm_chat",
+            "t90_s": 300,
+            "bins_300s": [
+              [
+                0,
+                0.6972
+              ],
+              [
+                300,
+                0.7077
+              ],
+              [
+                600,
+                0.5837
+              ],
+              [
+                900,
+                0.6552
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2518493,
+            "hit_tokens": 1551624,
+            "hit_rate": 0.6161,
+            "per_class": {
+              "agentic": 0.9408,
+              "chat": 0.635,
+              "struct": 0.6251,
+              "trans": 0.0002,
+              "warm_chat": 0.847
+            },
+            "per_class_tokens": {
+              "agentic": 282184,
+              "chat": 296655,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 309000
+            },
+            "per_type": {
+              "none": 0.4893,
+              "trans": 0.8835
+            },
+            "evicted_tokens": 1143016,
+            "steady_hit_rate": 0.6421,
+            "switch_cost_pp": -3.63,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.6058
+              ],
+              [
+                300,
+                0.6564
+              ],
+              [
+                600,
+                0.5584
+              ],
+              [
+                900,
+                0.6421
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 517529,
+            "hit_tokens": 336608,
+            "hit_rate": 0.6504,
+            "per_class": {
+              "agentic": 0.9363,
+              "chat": 0.8056,
+              "struct": 0.6229,
+              "trans": 0.0001,
+              "warm_chat": 0.7413
+            },
+            "per_class_tokens": {
+              "agentic": 139706,
+              "chat": 55134,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 72000
+            },
+            "per_type": {
+              "none": 0.4149,
+              "trans": 0.8888
+            },
+            "evicted_tokens": 227408,
+            "steady_hit_rate": 0.6504,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.6504
+              ]
+            ]
+          }
+        }
+      },
+      "heter_cache": {
+        "hit_rate": 0.6751,
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 300153,
+            "hit_tokens": 107672,
+            "hit_rate": 0.3587,
+            "per_class": {
+              "chat": 0.8738,
+              "struct": 0.459,
+              "trans": 0.0,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "chat": 22752,
+              "struct": 156864,
+              "trans": 96537,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "chat": 0.849,
+              "struct": 0.969,
+              "trans": 0.0
+            },
+            "evicted_tokens": 32072,
+            "steady_hit_rate": 0.3587,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.3587
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2467858,
+            "hit_tokens": 1904816,
+            "hit_rate": 0.7718,
+            "per_class": {
+              "agentic": 0.942,
+              "chat": 0.9247,
+              "struct": 0.546,
+              "trans": 0.0001,
+              "warm_chat": 0.8176
+            },
+            "per_class_tokens": {
+              "agentic": 1519452,
+              "chat": 140916,
+              "struct": 260064,
+              "trans": 301426,
+              "warm_chat": 246000
+            },
+            "per_type": {
+              "agentic": 0.9456,
+              "chat": 0.8798,
+              "struct": 0.9652,
+              "trans": 0.0
+            },
+            "evicted_tokens": 714312,
+            "steady_hit_rate": 0.7916,
+            "switch_cost_pp": -12.68,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.6648
+              ],
+              [
+                300,
+                0.811
+              ],
+              [
+                600,
+                0.7724
+              ],
+              [
+                900,
+                0.7916
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2088567,
+            "hit_tokens": 1396152,
+            "hit_rate": 0.6685,
+            "per_class": {
+              "agentic": 0.9598,
+              "chat": 0.8105,
+              "struct": 0.5173,
+              "trans": 0.0003,
+              "warm_chat": 0.7527
+            },
+            "per_class_tokens": {
+              "agentic": 437246,
+              "chat": 532466,
+              "struct": 243552,
+              "trans": 318803,
+              "warm_chat": 556500
+            },
+            "per_type": {
+              "agentic": 0.958,
+              "chat": 0.832,
+              "struct": 0.9574,
+              "trans": 0.0
+            },
+            "evicted_tokens": 969480,
+            "steady_hit_rate": 0.6443,
+            "switch_cost_pp": 7.45,
+            "dominant_class": "warm_chat",
+            "t90_s": 300,
+            "bins_300s": [
+              [
+                0,
+                0.7189
+              ],
+              [
+                300,
+                0.721
+              ],
+              [
+                600,
+                0.5848
+              ],
+              [
+                900,
+                0.6443
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2518493,
+            "hit_tokens": 1519072,
+            "hit_rate": 0.6032,
+            "per_class": {
+              "agentic": 0.94,
+              "chat": 0.788,
+              "struct": 0.5682,
+              "trans": 0.0001,
+              "warm_chat": 0.8415
+            },
+            "per_class_tokens": {
+              "agentic": 282184,
+              "chat": 296655,
+              "struct": 1337472,
+              "trans": 293182,
+              "warm_chat": 309000
+            },
+            "per_type": {
+              "agentic": 0.9441,
+              "chat": 0.8663,
+              "struct": 0.9677,
+              "trans": 0.0
+            },
+            "evicted_tokens": 1177600,
+            "steady_hit_rate": 0.6712,
+            "switch_cost_pp": -8.71,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.5841
+              ],
+              [
+                300,
+                0.6
+              ],
+              [
+                600,
+                0.5736
+              ],
+              [
+                900,
+                0.6712
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 517529,
+            "hit_tokens": 347648,
+            "hit_rate": 0.6717,
+            "per_class": {
+              "agentic": 0.9363,
+              "chat": 0.819,
+              "struct": 0.6921,
+              "trans": 0.0001,
+              "warm_chat": 0.7178
+            },
+            "per_class_tokens": {
+              "agentic": 139706,
+              "chat": 55134,
+              "struct": 173376,
+              "trans": 77313,
+              "warm_chat": 72000
+            },
+            "per_type": {
+              "agentic": 0.939,
+              "chat": 0.817,
+              "struct": 0.9663,
+              "trans": 0.0
+            },
+            "evicted_tokens": 213568,
+            "steady_hit_rate": 0.6717,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.6717
+              ]
+            ]
+          }
+        }
+      }
+    }
+  },
+  "bg_1x_s42": {
+    "bg": 1.0,
+    "seed": 42,
+    "arms": {
+      "lru": {
+        "info": {
+          "hit_rate": 0.5761819369871428,
+          "requests": 9844,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 174322,
+          "prefill_steps": 9463,
+          "send_lag_p99_ms": 181.756,
+          "wall_s": 11.3
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 462304,
+            "hit_tokens": 189304,
+            "hit_rate": 0.4095,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.7286,
+              "struct": 0.4384,
+              "trans": 0.0018,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.2285,
+              "trans": 0.8803
+            },
+            "evicted_tokens": 132008,
+            "steady_hit_rate": 0.4095,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4095
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2437110,
+            "hit_tokens": 1274104,
+            "hit_rate": 0.5228,
+            "per_class": {
+              "agentic": 0.9455,
+              "chat": 0.7072,
+              "struct": 0.6221,
+              "trans": 0.0004,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.4278,
+              "trans": 0.8984
+            },
+            "evicted_tokens": 1403024,
+            "steady_hit_rate": 0.5184,
+            "switch_cost_pp": 1.68,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.5352
+              ],
+              [
+                300,
+                0.563
+              ],
+              [
+                600,
+                0.4718
+              ],
+              [
+                900,
+                0.5184
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2230728,
+            "hit_tokens": 1155296,
+            "hit_rate": 0.5179,
+            "per_class": {
+              "agentic": 0.9367,
+              "chat": 0.7447,
+              "struct": 0.312,
+              "trans": 0.0003,
+              "warm_chat": 0.7813
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.0783,
+              "trans": 0.8578
+            },
+            "evicted_tokens": 1457864,
+            "steady_hit_rate": 0.544,
+            "switch_cost_pp": -7.69,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.4671
+              ],
+              [
+                300,
+                0.5576
+              ],
+              [
+                600,
+                0.4779
+              ],
+              [
+                900,
+                0.544
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3166048,
+            "hit_tokens": 2099072,
+            "hit_rate": 0.663,
+            "per_class": {
+              "agentic": 0.9414,
+              "chat": 0.625,
+              "struct": 0.2999,
+              "trans": 0.0004,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1581002,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.0813,
+              "trans": 0.9169
+            },
+            "evicted_tokens": 1360808,
+            "steady_hit_rate": 0.7151,
+            "switch_cost_pp": -10.96,
+            "dominant_class": "agentic",
+            "t90_s": 240,
+            "bins_300s": [
+              [
+                0,
+                0.6055
+              ],
+              [
+                300,
+                0.6978
+              ],
+              [
+                600,
+                0.61
+              ],
+              [
+                900,
+                0.7151
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 668380,
+            "hit_tokens": 372296,
+            "hit_rate": 0.557,
+            "per_class": {
+              "agentic": 0.9564,
+              "chat": 0.7847,
+              "struct": 0.4462,
+              "trans": 0.0001,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 249674,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2023,
+              "trans": 0.938
+            },
+            "evicted_tokens": 368104,
+            "steady_hit_rate": 0.557,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.557
+              ]
+            ]
+          }
+        }
+      },
+      "fifo": {
+        "info": {
+          "hit_rate": 0.57638466538069,
+          "requests": 9844,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 174333,
+          "prefill_steps": 9465,
+          "send_lag_p99_ms": 181.353,
+          "wall_s": 10.9
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 462304,
+            "hit_tokens": 189304,
+            "hit_rate": 0.4095,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.7286,
+              "struct": 0.4384,
+              "trans": 0.0018,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.2285,
+              "trans": 0.8803
+            },
+            "evicted_tokens": 131080,
+            "steady_hit_rate": 0.4095,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4095
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2437110,
+            "hit_tokens": 1275968,
+            "hit_rate": 0.5236,
+            "per_class": {
+              "agentic": 0.9455,
+              "chat": 0.7225,
+              "struct": 0.6221,
+              "trans": 0.0004,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.4278,
+              "trans": 0.9022
+            },
+            "evicted_tokens": 1402864,
+            "steady_hit_rate": 0.5184,
+            "switch_cost_pp": 1.68,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.5352
+              ],
+              [
+                300,
+                0.563
+              ],
+              [
+                600,
+                0.4749
+              ],
+              [
+                900,
+                0.5184
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2230728,
+            "hit_tokens": 1155296,
+            "hit_rate": 0.5179,
+            "per_class": {
+              "agentic": 0.9367,
+              "chat": 0.7447,
+              "struct": 0.312,
+              "trans": 0.0003,
+              "warm_chat": 0.7813
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.0783,
+              "trans": 0.8578
+            },
+            "evicted_tokens": 1457088,
+            "steady_hit_rate": 0.544,
+            "switch_cost_pp": -7.69,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.4671
+              ],
+              [
+                300,
+                0.5576
+              ],
+              [
+                600,
+                0.4779
+              ],
+              [
+                900,
+                0.544
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3166048,
+            "hit_tokens": 2099072,
+            "hit_rate": 0.663,
+            "per_class": {
+              "agentic": 0.9414,
+              "chat": 0.625,
+              "struct": 0.2999,
+              "trans": 0.0004,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1581002,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.0813,
+              "trans": 0.917
+            },
+            "evicted_tokens": 1361400,
+            "steady_hit_rate": 0.7151,
+            "switch_cost_pp": -10.96,
+            "dominant_class": "agentic",
+            "t90_s": 240,
+            "bins_300s": [
+              [
+                0,
+                0.6055
+              ],
+              [
+                300,
+                0.6978
+              ],
+              [
+                600,
+                0.61
+              ],
+              [
+                900,
+                0.7151
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 668380,
+            "hit_tokens": 372296,
+            "hit_rate": 0.557,
+            "per_class": {
+              "agentic": 0.9564,
+              "chat": 0.7847,
+              "struct": 0.4462,
+              "trans": 0.0001,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 249674,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2023,
+              "trans": 0.938
+            },
+            "evicted_tokens": 367408,
+            "steady_hit_rate": 0.557,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.557
+              ]
+            ]
+          }
+        }
+      },
+      "lfu": {
+        "info": {
+          "hit_rate": 0.4071882441893953,
+          "requests": 9844,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 166932,
+          "prefill_steps": 9259,
+          "send_lag_p99_ms": 684.931,
+          "wall_s": 8.5
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 462304,
+            "hit_tokens": 190576,
+            "hit_rate": 0.4122,
+            "per_class": {
+              "agentic": 0.9214,
+              "chat": 0.5397,
+              "struct": 0.4614,
+              "trans": 0.0018,
+              "warm_chat": 0.6314
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.2404,
+              "trans": 0.8591
+            },
+            "evicted_tokens": 135648,
+            "steady_hit_rate": 0.4122,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4122
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2437110,
+            "hit_tokens": 1354848,
+            "hit_rate": 0.5559,
+            "per_class": {
+              "agentic": 0.9371,
+              "chat": 0.5744,
+              "struct": 0.6983,
+              "trans": 0.0007,
+              "warm_chat": 0.8065
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.484,
+              "trans": 0.83
+            },
+            "evicted_tokens": 1317752,
+            "steady_hit_rate": 0.5779,
+            "switch_cost_pp": -2.0,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.558
+              ],
+              [
+                300,
+                0.5823
+              ],
+              [
+                600,
+                0.5059
+              ],
+              [
+                900,
+                0.5779
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2222107,
+            "hit_tokens": 450352,
+            "hit_rate": 0.2027,
+            "per_class": {
+              "agentic": 0.9123,
+              "chat": 0.1693,
+              "struct": 0.6898,
+              "trans": 0.0009,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 209356,
+              "chat": 536216,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.1647,
+              "trans": 0.2352
+            },
+            "evicted_tokens": 2153960,
+            "steady_hit_rate": 0.2118,
+            "switch_cost_pp": 6.91,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2809
+              ],
+              [
+                300,
+                0.1904
+              ],
+              [
+                600,
+                0.1375
+              ],
+              [
+                900,
+                0.2118
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3150807,
+            "hit_tokens": 1368680,
+            "hit_rate": 0.4344,
+            "per_class": {
+              "agentic": 0.7531,
+              "chat": 0.0648,
+              "struct": 0.6537,
+              "trans": 0.0007,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 1565681,
+              "chat": 294567,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.1678,
+              "trans": 0.5613
+            },
+            "evicted_tokens": 2076048,
+            "steady_hit_rate": 0.4274,
+            "switch_cost_pp": -15.36,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2739
+              ],
+              [
+                300,
+                0.5093
+              ],
+              [
+                600,
+                0.5407
+              ],
+              [
+                900,
+                0.4274
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 690889,
+            "hit_tokens": 291608,
+            "hit_rate": 0.4221,
+            "per_class": {
+              "agentic": 0.7028,
+              "chat": 0.0,
+              "struct": 0.6375,
+              "trans": 0.0001,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 272621,
+              "chat": 60353,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2784,
+              "trans": 0.5776
+            },
+            "evicted_tokens": 471344,
+            "steady_hit_rate": 0.4221,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4221
+              ]
+            ]
+          }
+        }
+      },
+      "slru": {
+        "info": {
+          "hit_rate": 0.42264693675657194,
+          "requests": 9844,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 167684,
+          "prefill_steps": 9270,
+          "send_lag_p99_ms": 623.28,
+          "wall_s": 9.1
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 462304,
+            "hit_tokens": 191304,
+            "hit_rate": 0.4138,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.7286,
+              "struct": 0.4499,
+              "trans": 0.0018,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.2344,
+              "trans": 0.8803
+            },
+            "evicted_tokens": 130968,
+            "steady_hit_rate": 0.4138,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4138
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2437110,
+            "hit_tokens": 1356408,
+            "hit_rate": 0.5566,
+            "per_class": {
+              "agentic": 0.9433,
+              "chat": 0.7255,
+              "struct": 0.6834,
+              "trans": 0.0006,
+              "warm_chat": 0.8179
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.4735,
+              "trans": 0.8738
+            },
+            "evicted_tokens": 1319360,
+            "steady_hit_rate": 0.5673,
+            "switch_cost_pp": -0.85,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.5588
+              ],
+              [
+                300,
+                0.5921
+              ],
+              [
+                600,
+                0.5073
+              ],
+              [
+                900,
+                0.5673
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2222107,
+            "hit_tokens": 464216,
+            "hit_rate": 0.2089,
+            "per_class": {
+              "agentic": 0.9228,
+              "chat": 0.1946,
+              "struct": 0.6816,
+              "trans": 0.001,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 209356,
+              "chat": 536216,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.1631,
+              "trans": 0.248
+            },
+            "evicted_tokens": 2139800,
+            "steady_hit_rate": 0.224,
+            "switch_cost_pp": 6.46,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2886
+              ],
+              [
+                300,
+                0.1966
+              ],
+              [
+                600,
+                0.1343
+              ],
+              [
+                900,
+                0.224
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3160800,
+            "hit_tokens": 1503808,
+            "hit_rate": 0.4758,
+            "per_class": {
+              "agentic": 0.8309,
+              "chat": 0.1022,
+              "struct": 0.6306,
+              "trans": 0.0008,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 1575674,
+              "chat": 294567,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.1642,
+              "trans": 0.6204
+            },
+            "evicted_tokens": 1950944,
+            "steady_hit_rate": 0.5284,
+            "switch_cost_pp": -25.16,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2768
+              ],
+              [
+                300,
+                0.5313
+              ],
+              [
+                600,
+                0.5771
+              ],
+              [
+                900,
+                0.5284
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 682249,
+            "hit_tokens": 294944,
+            "hit_rate": 0.4323,
+            "per_class": {
+              "agentic": 0.7413,
+              "chat": 0.0687,
+              "struct": 0.612,
+              "trans": 0.0001,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 262628,
+              "chat": 61706,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2683,
+              "trans": 0.6133
+            },
+            "evicted_tokens": 459752,
+            "steady_hit_rate": 0.4323,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.4323
+              ]
+            ]
+          }
+        }
+      },
+      "s3_fifo": {
+        "info": {
+          "hit_rate": 0.5419626022669036,
+          "requests": 9844,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 172854,
+          "prefill_steps": 9446,
+          "send_lag_p99_ms": 192.511,
+          "wall_s": 11.1
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 462304,
+            "hit_tokens": 191304,
+            "hit_rate": 0.4138,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.7286,
+              "struct": 0.4499,
+              "trans": 0.0018,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.2344,
+              "trans": 0.8803
+            },
+            "evicted_tokens": 130096,
+            "steady_hit_rate": 0.4138,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4138
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2437110,
+            "hit_tokens": 1375616,
+            "hit_rate": 0.5644,
+            "per_class": {
+              "agentic": 0.9387,
+              "chat": 0.7635,
+              "struct": 0.6953,
+              "trans": 0.0006,
+              "warm_chat": 0.8164
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.482,
+              "trans": 0.8785
+            },
+            "evicted_tokens": 1300544,
+            "steady_hit_rate": 0.5864,
+            "switch_cost_pp": -2.76,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.5588
+              ],
+              [
+                300,
+                0.5939
+              ],
+              [
+                600,
+                0.5196
+              ],
+              [
+                900,
+                0.5864
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2230728,
+            "hit_tokens": 1007808,
+            "hit_rate": 0.4518,
+            "per_class": {
+              "agentic": 0.9229,
+              "chat": 0.5101,
+              "struct": 0.4106,
+              "trans": 0.0003,
+              "warm_chat": 0.7116
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.1042,
+              "trans": 0.7148
+            },
+            "evicted_tokens": 1609648,
+            "steady_hit_rate": 0.4679,
+            "switch_cost_pp": -1.7,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.4509
+              ],
+              [
+                300,
+                0.4886
+              ],
+              [
+                600,
+                0.386
+              ],
+              [
+                900,
+                0.4679
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3158762,
+            "hit_tokens": 1897520,
+            "hit_rate": 0.6007,
+            "per_class": {
+              "agentic": 0.9079,
+              "chat": 0.3511,
+              "struct": 0.2,
+              "trans": 0.0,
+              "warm_chat": 0.7543
+            },
+            "per_class_tokens": {
+              "agentic": 1573716,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.0538,
+              "trans": 0.8417
+            },
+            "evicted_tokens": 1552608,
+            "steady_hit_rate": 0.6724,
+            "switch_cost_pp": -16.22,
+            "dominant_class": "agentic",
+            "t90_s": 180,
+            "bins_300s": [
+              [
+                0,
+                0.5102
+              ],
+              [
+                300,
+                0.6431
+              ],
+              [
+                600,
+                0.5515
+              ],
+              [
+                900,
+                0.6724
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 675666,
+            "hit_tokens": 329480,
+            "hit_rate": 0.4876,
+            "per_class": {
+              "agentic": 0.9455,
+              "chat": 0.4445,
+              "struct": 0.2932,
+              "trans": 0.0,
+              "warm_chat": 0.5623
+            },
+            "per_class_tokens": {
+              "agentic": 256960,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.132,
+              "trans": 0.8662
+            },
+            "evicted_tokens": 415736,
+            "steady_hit_rate": 0.4876,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.4876
+              ]
+            ]
+          }
+        }
+      },
+      "tlru": {
+        "info": {
+          "hit_rate": 0.4291638280341175,
+          "requests": 9844,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 167965,
+          "prefill_steps": 9402,
+          "send_lag_p99_ms": 200.913,
+          "wall_s": 8.0
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 462304,
+            "hit_tokens": 192480,
+            "hit_rate": 0.4163,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.6452,
+              "struct": 0.4614,
+              "trans": 0.0001,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.2396,
+              "trans": 0.8761
+            },
+            "evicted_tokens": 131888,
+            "steady_hit_rate": 0.4163,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4163
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2437110,
+            "hit_tokens": 1298128,
+            "hit_rate": 0.5327,
+            "per_class": {
+              "agentic": 0.6908,
+              "chat": 0.0958,
+              "struct": 0.7567,
+              "trans": 0.0001,
+              "warm_chat": 0.7173
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.5132,
+              "trans": 0.6153
+            },
+            "evicted_tokens": 1374736,
+            "steady_hit_rate": 0.5883,
+            "switch_cost_pp": -4.01,
+            "dominant_class": "struct",
+            "t90_s": 1020,
+            "bins_300s": [
+              [
+                0,
+                0.5482
+              ],
+              [
+                300,
+                0.5156
+              ],
+              [
+                600,
+                0.4824
+              ],
+              [
+                900,
+                0.5883
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2225883,
+            "hit_tokens": 706824,
+            "hit_rate": 0.3175,
+            "per_class": {
+              "agentic": 0.5832,
+              "chat": 0.0774,
+              "struct": 0.6323,
+              "trans": 0.0001,
+              "warm_chat": 0.6355
+            },
+            "per_class_tokens": {
+              "agentic": 213132,
+              "chat": 536216,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.1462,
+              "trans": 0.4716
+            },
+            "evicted_tokens": 1903792,
+            "steady_hit_rate": 0.3695,
+            "switch_cost_pp": -5.78,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3118
+              ],
+              [
+                300,
+                0.3454
+              ],
+              [
+                600,
+                0.2171
+              ],
+              [
+                900,
+                0.3695
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3149607,
+            "hit_tokens": 1320784,
+            "hit_rate": 0.4193,
+            "per_class": {
+              "agentic": 0.5471,
+              "chat": 0.087,
+              "struct": 0.546,
+              "trans": 0.0,
+              "warm_chat": 0.7148
+            },
+            "per_class_tokens": {
+              "agentic": 1564794,
+              "chat": 294567,
+              "struct": 260064,
+              "trans": 614682,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.1411,
+              "trans": 0.5499
+            },
+            "evicted_tokens": 2122336,
+            "steady_hit_rate": 0.4175,
+            "switch_cost_pp": -0.6,
+            "dominant_class": "agentic",
+            "t90_s": 1020,
+            "bins_300s": [
+              [
+                0,
+                0.4115
+              ],
+              [
+                300,
+                0.4519
+              ],
+              [
+                600,
+                0.3837
+              ],
+              [
+                900,
+                0.4175
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 688313,
+            "hit_tokens": 316024,
+            "hit_rate": 0.4591,
+            "per_class": {
+              "agentic": 0.7227,
+              "chat": 0.0844,
+              "struct": 0.663,
+              "trans": 0.0,
+              "warm_chat": 0.5
+            },
+            "per_class_tokens": {
+              "agentic": 269732,
+              "chat": 60353,
+              "struct": 156864,
+              "trans": 177364,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2899,
+              "trans": 0.6434
+            },
+            "evicted_tokens": 444616,
+            "steady_hit_rate": 0.4591,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4591
+              ]
+            ]
+          }
+        }
+      },
+      "heter_cache": {
+        "info": {
+          "hit_rate": 0.598097485384849,
+          "requests": 9844,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 175234,
+          "prefill_steps": 9459,
+          "send_lag_p99_ms": 181.672,
+          "wall_s": 26.3,
+          "regret_gate_stats": {
+            "joins": 41,
+            "cheapest_pick": 0
+          }
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 462304,
+            "hit_tokens": 191304,
+            "hit_rate": 0.4138,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.7286,
+              "struct": 0.4499,
+              "trans": 0.0018,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "agentic": 0.9328,
+              "chat": 0.7376,
+              "struct": 0.9599,
+              "trans": 0.0
+            },
+            "evicted_tokens": 130512,
+            "steady_hit_rate": 0.4138,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4138
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2437110,
+            "hit_tokens": 1368352,
+            "hit_rate": 0.5615,
+            "per_class": {
+              "agentic": 0.945,
+              "chat": 0.873,
+              "struct": 0.6774,
+              "trans": 0.0006,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "agentic": 0.9499,
+              "chat": 0.8842,
+              "struct": 0.9644,
+              "trans": 0.0
+            },
+            "evicted_tokens": 1307248,
+            "steady_hit_rate": 0.5807,
+            "switch_cost_pp": -1.96,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.561
+              ],
+              [
+                300,
+                0.5875
+              ],
+              [
+                600,
+                0.517
+              ],
+              [
+                900,
+                0.5807
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2230728,
+            "hit_tokens": 1200296,
+            "hit_rate": 0.5381,
+            "per_class": {
+              "agentic": 0.9497,
+              "chat": 0.7507,
+              "struct": 0.5748,
+              "trans": 0.0009,
+              "warm_chat": 0.7395
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "agentic": 0.9482,
+              "chat": 0.8045,
+              "struct": 0.9161,
+              "trans": 0.0
+            },
+            "evicted_tokens": 1414000,
+            "steady_hit_rate": 0.5788,
+            "switch_cost_pp": -7.77,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.501
+              ],
+              [
+                300,
+                0.5554
+              ],
+              [
+                600,
+                0.4929
+              ],
+              [
+                900,
+                0.5788
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3166048,
+            "hit_tokens": 2143408,
+            "hit_rate": 0.677,
+            "per_class": {
+              "agentic": 0.9342,
+              "chat": 0.7421,
+              "struct": 0.3999,
+              "trans": 0.0007,
+              "warm_chat": 0.8265
+            },
+            "per_class_tokens": {
+              "agentic": 1581002,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "agentic": 0.9437,
+              "chat": 0.8505,
+              "struct": 0.9256,
+              "trans": 0.0
+            },
+            "evicted_tokens": 1317440,
+            "steady_hit_rate": 0.722,
+            "switch_cost_pp": -8.25,
+            "dominant_class": "agentic",
+            "t90_s": 480,
+            "bins_300s": [
+              [
+                0,
+                0.6395
+              ],
+              [
+                300,
+                0.7054
+              ],
+              [
+                600,
+                0.6175
+              ],
+              [
+                900,
+                0.722
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 668380,
+            "hit_tokens": 384952,
+            "hit_rate": 0.5759,
+            "per_class": {
+              "agentic": 0.9645,
+              "chat": 0.8279,
+              "struct": 0.4972,
+              "trans": 0.0001,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 249674,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "agentic": 0.9643,
+              "chat": 0.8931,
+              "struct": 0.9611,
+              "trans": 0.0
+            },
+            "evicted_tokens": 354240,
+            "steady_hit_rate": 0.5759,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.5759
+              ]
+            ]
+          }
+        }
+      },
+      "opt": {
+        "info": {
+          "hit_rate": 0.673796093519565,
+          "requests": 9844,
+          "map_lookups": 129671129,
+          "map_misses": 0,
+          "steps": 178615,
+          "prefill_steps": 9507,
+          "send_lag_p99_ms": 114.29,
+          "wall_s": 123.6,
+          "time_axis_iter": 3,
+          "residual": 3826
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 462304,
+            "hit_tokens": 193304,
+            "hit_rate": 0.4181,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0018,
+              "warm_chat": 0.6568
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 31500
+            },
+            "per_type": {
+              "none": 0.2404,
+              "trans": 0.8803
+            },
+            "evicted_tokens": 130104,
+            "steady_hit_rate": 0.4181,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.4181
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2437110,
+            "hit_tokens": 1613624,
+            "hit_rate": 0.6621,
+            "per_class": {
+              "agentic": 0.9455,
+              "chat": 0.9432,
+              "struct": 0.8538,
+              "trans": 0.0016,
+              "warm_chat": 0.8293
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 132000
+            },
+            "per_type": {
+              "none": 0.5929,
+              "trans": 0.9242
+            },
+            "evicted_tokens": 1062056,
+            "steady_hit_rate": 0.7113,
+            "switch_cost_pp": -10.28,
+            "dominant_class": "struct",
+            "t90_s": 1020,
+            "bins_300s": [
+              [
+                0,
+                0.6085
+              ],
+              [
+                300,
+                0.6891
+              ],
+              [
+                600,
+                0.6457
+              ],
+              [
+                900,
+                0.7113
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2230728,
+            "hit_tokens": 1408880,
+            "hit_rate": 0.6316,
+            "per_class": {
+              "agentic": 0.9511,
+              "chat": 0.9372,
+              "struct": 0.9115,
+              "trans": 0.002,
+              "warm_chat": 0.7813
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 537211,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.2482,
+              "trans": 0.8907
+            },
+            "evicted_tokens": 1204584,
+            "steady_hit_rate": 0.6804,
+            "switch_cost_pp": -10.89,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.5715
+              ],
+              [
+                300,
+                0.6354
+              ],
+              [
+                600,
+                0.6114
+              ],
+              [
+                900,
+                0.6804
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3166048,
+            "hit_tokens": 2327992,
+            "hit_rate": 0.7353,
+            "per_class": {
+              "agentic": 0.9422,
+              "chat": 0.9468,
+              "struct": 0.8075,
+              "trans": 0.0018,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1581002,
+              "chat": 294487,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.2385,
+              "trans": 0.9281
+            },
+            "evicted_tokens": 1131392,
+            "steady_hit_rate": 0.7452,
+            "switch_cost_pp": -0.27,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.7425
+              ],
+              [
+                300,
+                0.7592
+              ],
+              [
+                600,
+                0.6738
+              ],
+              [
+                900,
+                0.7452
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 668380,
+            "hit_tokens": 439528,
+            "hit_rate": 0.6576,
+            "per_class": {
+              "agentic": 0.9645,
+              "chat": 0.9343,
+              "struct": 0.8032,
+              "trans": 0.0007,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 249674,
+              "chat": 60791,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.3724,
+              "trans": 0.9505
+            },
+            "evicted_tokens": 299584,
+            "steady_hit_rate": 0.6576,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.6576
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "phase_hit": {
+      "warmup": {
+        "lru": 0.4095,
+        "fifo": 0.4095,
+        "lfu": 0.4122,
+        "slru": 0.4138,
+        "s3_fifo": 0.4138,
+        "tlru": 0.4163,
+        "heter_cache": 0.4138,
+        "opt": 0.4181,
+        "opt_minus_heter": 0.43
+      },
+      "p1": {
+        "lru": 0.5228,
+        "fifo": 0.5236,
+        "lfu": 0.5559,
+        "slru": 0.5566,
+        "s3_fifo": 0.5644,
+        "tlru": 0.5327,
+        "heter_cache": 0.5615,
+        "opt": 0.6621,
+        "opt_minus_heter": 10.06
+      },
+      "p2": {
+        "lru": 0.5179,
+        "fifo": 0.5179,
+        "lfu": 0.2027,
+        "slru": 0.2089,
+        "s3_fifo": 0.4518,
+        "tlru": 0.3175,
+        "heter_cache": 0.5381,
+        "opt": 0.6316,
+        "opt_minus_heter": 9.35
+      },
+      "p3": {
+        "lru": 0.663,
+        "fifo": 0.663,
+        "lfu": 0.4344,
+        "slru": 0.4758,
+        "s3_fifo": 0.6007,
+        "tlru": 0.4193,
+        "heter_cache": 0.677,
+        "opt": 0.7353,
+        "opt_minus_heter": 5.83
+      },
+      "cooldown": {
+        "lru": 0.557,
+        "fifo": 0.557,
+        "lfu": 0.4221,
+        "slru": 0.4323,
+        "s3_fifo": 0.4876,
+        "tlru": 0.4591,
+        "heter_cache": 0.5759,
+        "opt": 0.6576,
+        "opt_minus_heter": 8.17
+      }
+    },
+    "reverse": {
+      "lru": {
+        "hit_rate": 0.5729,
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 380667,
+            "hit_tokens": 105680,
+            "hit_rate": 0.2776,
+            "per_class": {
+              "chat": 0.8738,
+              "struct": 0.4462,
+              "trans": 0.0,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "chat": 22752,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2067,
+              "trans": 0.849
+            },
+            "evicted_tokens": 141856,
+            "steady_hit_rate": 0.2776,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2776
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2775464,
+            "hit_tokens": 1843472,
+            "hit_rate": 0.6642,
+            "per_class": {
+              "agentic": 0.942,
+              "chat": 0.8269,
+              "struct": 0.3845,
+              "trans": 0.0002,
+              "warm_chat": 0.8176
+            },
+            "per_class_tokens": {
+              "agentic": 1513489,
+              "chat": 140916,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 246000
+            },
+            "per_type": {
+              "none": 0.1117,
+              "trans": 0.9279
+            },
+            "evicted_tokens": 1192848,
+            "steady_hit_rate": 0.717,
+            "switch_cost_pp": -14.42,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.5728
+              ],
+              [
+                300,
+                0.6899
+              ],
+              [
+                600,
+                0.625
+              ],
+              [
+                900,
+                0.717
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2399710,
+            "hit_tokens": 1324944,
+            "hit_rate": 0.5521,
+            "per_class": {
+              "agentic": 0.9484,
+              "chat": 0.7512,
+              "struct": 0.2956,
+              "trans": 0.0003,
+              "warm_chat": 0.777
+            },
+            "per_class_tokens": {
+              "agentic": 443209,
+              "chat": 532466,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 556500
+            },
+            "per_type": {
+              "none": 0.0737,
+              "trans": 0.8817
+            },
+            "evicted_tokens": 1457208,
+            "steady_hit_rate": 0.544,
+            "switch_cost_pp": 6.99,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.6139
+              ],
+              [
+                300,
+                0.5645
+              ],
+              [
+                600,
+                0.4773
+              ],
+              [
+                900,
+                0.544
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2809673,
+            "hit_tokens": 1469024,
+            "hit_rate": 0.5228,
+            "per_class": {
+              "agentic": 0.9404,
+              "chat": 0.5536,
+              "struct": 0.5817,
+              "trans": 0.0004,
+              "warm_chat": 0.847
+            },
+            "per_class_tokens": {
+              "agentic": 282184,
+              "chat": 295740,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 309000
+            },
+            "per_type": {
+              "none": 0.383,
+              "trans": 0.8879
+            },
+            "evicted_tokens": 1612728,
+            "steady_hit_rate": 0.5182,
+            "switch_cost_pp": 0.09,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.5191
+              ],
+              [
+                300,
+                0.5775
+              ],
+              [
+                600,
+                0.4686
+              ],
+              [
+                900,
+                0.5182
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 594925,
+            "hit_tokens": 312944,
+            "hit_rate": 0.526,
+            "per_class": {
+              "agentic": 0.937,
+              "chat": 0.701,
+              "struct": 0.5306,
+              "trans": 0.0001,
+              "warm_chat": 0.7413
+            },
+            "per_class_tokens": {
+              "agentic": 136888,
+              "chat": 56049,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 72000
+            },
+            "per_type": {
+              "none": 0.267,
+              "trans": 0.8825
+            },
+            "evicted_tokens": 354456,
+            "steady_hit_rate": 0.526,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": 60,
+            "bins_300s": [
+              [
+                0,
+                0.526
+              ]
+            ]
+          }
+        }
+      },
+      "heter_cache": {
+        "hit_rate": 0.5833,
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 380667,
+            "hit_tokens": 105680,
+            "hit_rate": 0.2776,
+            "per_class": {
+              "chat": 0.8738,
+              "struct": 0.4462,
+              "trans": 0.0,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "chat": 22752,
+              "struct": 156864,
+              "trans": 177051,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "chat": 0.849,
+              "struct": 0.9679,
+              "trans": 0.0
+            },
+            "evicted_tokens": 141144,
+            "steady_hit_rate": 0.2776,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2776
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 2775464,
+            "hit_tokens": 1884008,
+            "hit_rate": 0.6788,
+            "per_class": {
+              "agentic": 0.942,
+              "chat": 0.9016,
+              "struct": 0.4999,
+              "trans": 0.0003,
+              "warm_chat": 0.8176
+            },
+            "per_class_tokens": {
+              "agentic": 1513489,
+              "chat": 140916,
+              "struct": 260064,
+              "trans": 614995,
+              "warm_chat": 246000
+            },
+            "per_type": {
+              "agentic": 0.9456,
+              "chat": 0.8756,
+              "struct": 0.9379,
+              "trans": 0.0
+            },
+            "evicted_tokens": 1154160,
+            "steady_hit_rate": 0.7338,
+            "switch_cost_pp": -16.8,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.5659
+              ],
+              [
+                300,
+                0.7136
+              ],
+              [
+                600,
+                0.6411
+              ],
+              [
+                900,
+                0.7338
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2399710,
+            "hit_tokens": 1364592,
+            "hit_rate": 0.5686,
+            "per_class": {
+              "agentic": 0.9597,
+              "chat": 0.771,
+              "struct": 0.4763,
+              "trans": 0.001,
+              "warm_chat": 0.7405
+            },
+            "per_class_tokens": {
+              "agentic": 443209,
+              "chat": 532466,
+              "struct": 243552,
+              "trans": 623983,
+              "warm_chat": 556500
+            },
+            "per_type": {
+              "agentic": 0.9566,
+              "chat": 0.8141,
+              "struct": 0.9006,
+              "trans": 0.0
+            },
+            "evicted_tokens": 1414784,
+            "steady_hit_rate": 0.5648,
+            "switch_cost_pp": 6.33,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.628
+              ],
+              [
+                300,
+                0.5753
+              ],
+              [
+                600,
+                0.4978
+              ],
+              [
+                900,
+                0.5648
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 2809673,
+            "hit_tokens": 1463312,
+            "hit_rate": 0.5208,
+            "per_class": {
+              "agentic": 0.9345,
+              "chat": 0.7537,
+              "struct": 0.5353,
+              "trans": 0.0012,
+              "warm_chat": 0.8415
+            },
+            "per_class_tokens": {
+              "agentic": 282184,
+              "chat": 295740,
+              "struct": 1337472,
+              "trans": 585277,
+              "warm_chat": 309000
+            },
+            "per_type": {
+              "agentic": 0.9483,
+              "chat": 0.8657,
+              "struct": 0.9613,
+              "trans": 0.0
+            },
+            "evicted_tokens": 1618792,
+            "steady_hit_rate": 0.5467,
+            "switch_cost_pp": -2.1,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.5257
+              ],
+              [
+                300,
+                0.5383
+              ],
+              [
+                600,
+                0.4694
+              ],
+              [
+                900,
+                0.5467
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 594925,
+            "hit_tokens": 336008,
+            "hit_rate": 0.5648,
+            "per_class": {
+              "agentic": 0.937,
+              "chat": 0.7502,
+              "struct": 0.6575,
+              "trans": 0.0001,
+              "warm_chat": 0.7178
+            },
+            "per_class_tokens": {
+              "agentic": 136888,
+              "chat": 56049,
+              "struct": 173376,
+              "trans": 156612,
+              "warm_chat": 72000
+            },
+            "per_type": {
+              "agentic": 0.9398,
+              "chat": 0.808,
+              "struct": 0.9654,
+              "trans": 0.0
+            },
+            "evicted_tokens": 329512,
+            "steady_hit_rate": 0.5648,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.5648
+              ]
+            ]
+          }
+        }
+      }
+    }
+  },
+  "bg_2x_s42": {
+    "bg": 2.0,
+    "seed": 42,
+    "arms": {
+      "lru": {
+        "info": {
+          "hit_rate": 0.4298298335324033,
+          "requests": 15800,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 167174,
+          "prefill_steps": 14701,
+          "send_lag_p99_ms": 199.975,
+          "wall_s": 15.7
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 624505,
+            "hit_tokens": 173648,
+            "hit_rate": 0.2781,
+            "per_class": {
+              "agentic": 0.9169,
+              "chat": 0.6391,
+              "struct": 0.3922,
+              "trans": 0.0016,
+              "warm_chat": 0.6037
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1354,
+              "trans": 0.8889
+            },
+            "evicted_tokens": 368760,
+            "steady_hit_rate": 0.2781,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2781
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3071988,
+            "hit_tokens": 1150856,
+            "hit_rate": 0.3746,
+            "per_class": {
+              "agentic": 0.945,
+              "chat": 0.506,
+              "struct": 0.5443,
+              "trans": 0.0004,
+              "warm_chat": 0.8291
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 120190,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 139500
+            },
+            "per_type": {
+              "none": 0.28,
+              "trans": 0.8986
+            },
+            "evicted_tokens": 2347360,
+            "steady_hit_rate": 0.3403,
+            "switch_cost_pp": 6.35,
+            "dominant_class": "struct",
+            "t90_s": 660,
+            "bins_300s": [
+              [
+                0,
+                0.4037
+              ],
+              [
+                300,
+                0.4166
+              ],
+              [
+                600,
+                0.3347
+              ],
+              [
+                900,
+                0.3403
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2858909,
+            "hit_tokens": 1038176,
+            "hit_rate": 0.3631,
+            "per_class": {
+              "agentic": 0.9363,
+              "chat": 0.5584,
+              "struct": 0.2381,
+              "trans": 0.0005,
+              "warm_chat": 0.7813
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 538260,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.0346,
+              "trans": 0.8412
+            },
+            "evicted_tokens": 2414280,
+            "steady_hit_rate": 0.4044,
+            "switch_cost_pp": -9.46,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3098
+              ],
+              [
+                300,
+                0.4065
+              ],
+              [
+                600,
+                0.3124
+              ],
+              [
+                900,
+                0.4044
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3791537,
+            "hit_tokens": 1990936,
+            "hit_rate": 0.5251,
+            "per_class": {
+              "agentic": 0.9224,
+              "chat": 0.4578,
+              "struct": 0.223,
+              "trans": 0.0004,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1570997,
+              "chat": 294567,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.035,
+              "trans": 0.9109
+            },
+            "evicted_tokens": 2339504,
+            "steady_hit_rate": 0.5765,
+            "switch_cost_pp": -10.37,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.4728
+              ],
+              [
+                300,
+                0.57
+              ],
+              [
+                600,
+                0.4573
+              ],
+              [
+                900,
+                0.5765
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 831800,
+            "hit_tokens": 346856,
+            "hit_rate": 0.417,
+            "per_class": {
+              "agentic": 0.9376,
+              "chat": 0.5443,
+              "struct": 0.3442,
+              "trans": 0.0003,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 259679,
+              "chat": 61556,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.105,
+              "trans": 0.9242
+            },
+            "evicted_tokens": 601048,
+            "steady_hit_rate": 0.417,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.417
+              ]
+            ]
+          }
+        }
+      },
+      "fifo": {
+        "info": {
+          "hit_rate": 0.4296152639604547,
+          "requests": 15800,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 167183,
+          "prefill_steps": 14720,
+          "send_lag_p99_ms": 202.566,
+          "wall_s": 15.1
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 624505,
+            "hit_tokens": 173648,
+            "hit_rate": 0.2781,
+            "per_class": {
+              "agentic": 0.9169,
+              "chat": 0.6391,
+              "struct": 0.3922,
+              "trans": 0.0016,
+              "warm_chat": 0.6037
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1354,
+              "trans": 0.8889
+            },
+            "evicted_tokens": 366696,
+            "steady_hit_rate": 0.2781,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2781
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3071988,
+            "hit_tokens": 1146856,
+            "hit_rate": 0.3733,
+            "per_class": {
+              "agentic": 0.945,
+              "chat": 0.506,
+              "struct": 0.5413,
+              "trans": 0.0004,
+              "warm_chat": 0.8291
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 120190,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 139500
+            },
+            "per_type": {
+              "none": 0.2785,
+              "trans": 0.8986
+            },
+            "evicted_tokens": 2355288,
+            "steady_hit_rate": 0.3403,
+            "switch_cost_pp": 6.09,
+            "dominant_class": "struct",
+            "t90_s": 660,
+            "bins_300s": [
+              [
+                0,
+                0.4012
+              ],
+              [
+                300,
+                0.4141
+              ],
+              [
+                600,
+                0.3347
+              ],
+              [
+                900,
+                0.3403
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2858909,
+            "hit_tokens": 1038496,
+            "hit_rate": 0.3632,
+            "per_class": {
+              "agentic": 0.9363,
+              "chat": 0.559,
+              "struct": 0.2381,
+              "trans": 0.0005,
+              "warm_chat": 0.7813
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 538260,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.0346,
+              "trans": 0.8415
+            },
+            "evicted_tokens": 2412248,
+            "steady_hit_rate": 0.4044,
+            "switch_cost_pp": -9.46,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3098
+              ],
+              [
+                300,
+                0.4069
+              ],
+              [
+                600,
+                0.3124
+              ],
+              [
+                900,
+                0.4044
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3791537,
+            "hit_tokens": 1992168,
+            "hit_rate": 0.5254,
+            "per_class": {
+              "agentic": 0.9232,
+              "chat": 0.4578,
+              "struct": 0.223,
+              "trans": 0.0004,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1570997,
+              "chat": 294567,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.035,
+              "trans": 0.9115
+            },
+            "evicted_tokens": 2338592,
+            "steady_hit_rate": 0.5765,
+            "switch_cost_pp": -10.37,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.4728
+              ],
+              [
+                300,
+                0.5711
+              ],
+              [
+                600,
+                0.4573
+              ],
+              [
+                900,
+                0.5765
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 831800,
+            "hit_tokens": 346856,
+            "hit_rate": 0.417,
+            "per_class": {
+              "agentic": 0.9376,
+              "chat": 0.5443,
+              "struct": 0.3442,
+              "trans": 0.0003,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 259679,
+              "chat": 61556,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.105,
+              "trans": 0.9242
+            },
+            "evicted_tokens": 600736,
+            "steady_hit_rate": 0.417,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.417
+              ]
+            ]
+          }
+        }
+      },
+      "lfu": {
+        "info": {
+          "hit_rate": 0.3239909379416239,
+          "requests": 15800,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 161128,
+          "prefill_steps": 14368,
+          "send_lag_p99_ms": 709.037,
+          "wall_s": 12.7
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 624505,
+            "hit_tokens": 178928,
+            "hit_rate": 0.2865,
+            "per_class": {
+              "agentic": 0.9142,
+              "chat": 0.4121,
+              "struct": 0.4384,
+              "trans": 0.0017,
+              "warm_chat": 0.562
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1517,
+              "trans": 0.8542
+            },
+            "evicted_tokens": 364752,
+            "steady_hit_rate": 0.2865,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2865
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3072904,
+            "hit_tokens": 1296672,
+            "hit_rate": 0.422,
+            "per_class": {
+              "agentic": 0.9353,
+              "chat": 0.4781,
+              "struct": 0.6595,
+              "trans": 0.0008,
+              "warm_chat": 0.8062
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 121106,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 139500
+            },
+            "per_type": {
+              "none": 0.3447,
+              "trans": 0.8097
+            },
+            "evicted_tokens": 2202064,
+            "steady_hit_rate": 0.4168,
+            "switch_cost_pp": 2.51,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.4418
+              ],
+              [
+                300,
+                0.4465
+              ],
+              [
+                600,
+                0.3817
+              ],
+              [
+                900,
+                0.4168
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2838637,
+            "hit_tokens": 426768,
+            "hit_rate": 0.1503,
+            "per_class": {
+              "agentic": 0.9111,
+              "chat": 0.1388,
+              "struct": 0.6569,
+              "trans": 0.0013,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 209356,
+              "chat": 536114,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 598500
+            },
+            "per_type": {
+              "none": 0.0966,
+              "trans": 0.2275
+            },
+            "evicted_tokens": 3015824,
+            "steady_hit_rate": 0.17,
+            "switch_cost_pp": 2.54,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.1954
+              ],
+              [
+                300,
+                0.1514
+              ],
+              [
+                600,
+                0.085
+              ],
+              [
+                900,
+                0.17
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3797951,
+            "hit_tokens": 1372944,
+            "hit_rate": 0.3615,
+            "per_class": {
+              "agentic": 0.7697,
+              "chat": 0.0297,
+              "struct": 0.6075,
+              "trans": 0.0009,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 1565681,
+              "chat": 295797,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 426000
+            },
+            "per_type": {
+              "none": 0.0959,
+              "trans": 0.5676
+            },
+            "evicted_tokens": 2953792,
+            "steady_hit_rate": 0.3756,
+            "switch_cost_pp": -16.17,
+            "dominant_class": "agentic",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2138
+              ],
+              [
+                300,
+                0.4391
+              ],
+              [
+                600,
+                0.4215
+              ],
+              [
+                900,
+                0.3756
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 843389,
+            "hit_tokens": 276952,
+            "hit_rate": 0.3284,
+            "per_class": {
+              "agentic": 0.6635,
+              "chat": 0.0,
+              "struct": 0.612,
+              "trans": 0.0002,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 272621,
+              "chat": 60203,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1856,
+              "trans": 0.5554
+            },
+            "evicted_tokens": 679528,
+            "steady_hit_rate": 0.3284,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3284
+              ]
+            ]
+          }
+        }
+      },
+      "slru": {
+        "info": {
+          "hit_rate": 0.33819390094756835,
+          "requests": 15800,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 161800,
+          "prefill_steps": 14391,
+          "send_lag_p99_ms": 711.681,
+          "wall_s": 13.2
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 624505,
+            "hit_tokens": 180896,
+            "hit_rate": 0.2897,
+            "per_class": {
+              "agentic": 0.9283,
+              "chat": 0.6636,
+              "struct": 0.4268,
+              "trans": 0.0017,
+              "warm_chat": 0.6037
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1477,
+              "trans": 0.8873
+            },
+            "evicted_tokens": 360696,
+            "steady_hit_rate": 0.2897,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2897
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3072904,
+            "hit_tokens": 1295384,
+            "hit_rate": 0.4216,
+            "per_class": {
+              "agentic": 0.9412,
+              "chat": 0.5902,
+              "struct": 0.6505,
+              "trans": 0.0008,
+              "warm_chat": 0.7753
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 121106,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 139500
+            },
+            "per_type": {
+              "none": 0.3389,
+              "trans": 0.8438
+            },
+            "evicted_tokens": 2205928,
+            "steady_hit_rate": 0.4184,
+            "switch_cost_pp": 2.65,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.4449
+              ],
+              [
+                300,
+                0.4397
+              ],
+              [
+                600,
+                0.3822
+              ],
+              [
+                900,
+                0.4184
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2838369,
+            "hit_tokens": 445528,
+            "hit_rate": 0.157,
+            "per_class": {
+              "agentic": 0.9138,
+              "chat": 0.1692,
+              "struct": 0.6652,
+              "trans": 0.0012,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 209356,
+              "chat": 535846,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 598500
+            },
+            "per_type": {
+              "none": 0.0975,
+              "trans": 0.243
+            },
+            "evicted_tokens": 2980680,
+            "steady_hit_rate": 0.1841,
+            "switch_cost_pp": 1.42,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.1983
+              ],
+              [
+                300,
+                0.1515
+              ],
+              [
+                600,
+                0.093
+              ],
+              [
+                900,
+                0.1841
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3801482,
+            "hit_tokens": 1483232,
+            "hit_rate": 0.3902,
+            "per_class": {
+              "agentic": 0.8243,
+              "chat": 0.069,
+              "struct": 0.646,
+              "trans": 0.0012,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 1568944,
+              "chat": 296065,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 426000
+            },
+            "per_type": {
+              "none": 0.1027,
+              "trans": 0.6106
+            },
+            "evicted_tokens": 2862488,
+            "steady_hit_rate": 0.4524,
+            "switch_cost_pp": -22.46,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.2278
+              ],
+              [
+                300,
+                0.4429
+              ],
+              [
+                600,
+                0.4404
+              ],
+              [
+                900,
+                0.4524
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 840126,
+            "hit_tokens": 299744,
+            "hit_rate": 0.3568,
+            "per_class": {
+              "agentic": 0.7696,
+              "chat": 0.0704,
+              "struct": 0.561,
+              "trans": 0.0006,
+              "warm_chat": 0.0
+            },
+            "per_class_tokens": {
+              "agentic": 269358,
+              "chat": 60203,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1719,
+              "trans": 0.6468
+            },
+            "evicted_tokens": 657928,
+            "steady_hit_rate": 0.3568,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3568
+              ]
+            ]
+          }
+        }
+      },
+      "s3_fifo": {
+        "info": {
+          "hit_rate": 0.4257235609398182,
+          "requests": 15800,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 167002,
+          "prefill_steps": 14716,
+          "send_lag_p99_ms": 206.267,
+          "wall_s": 17.2
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 624505,
+            "hit_tokens": 180896,
+            "hit_rate": 0.2897,
+            "per_class": {
+              "agentic": 0.9283,
+              "chat": 0.6636,
+              "struct": 0.4268,
+              "trans": 0.0017,
+              "warm_chat": 0.6037
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1477,
+              "trans": 0.8873
+            },
+            "evicted_tokens": 361888,
+            "steady_hit_rate": 0.2897,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2897
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3072904,
+            "hit_tokens": 1344136,
+            "hit_rate": 0.4374,
+            "per_class": {
+              "agentic": 0.9374,
+              "chat": 0.6997,
+              "struct": 0.6744,
+              "trans": 0.0007,
+              "warm_chat": 0.8084
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 121106,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 139500
+            },
+            "per_type": {
+              "none": 0.3525,
+              "trans": 0.8628
+            },
+            "evicted_tokens": 2154016,
+            "steady_hit_rate": 0.4326,
+            "switch_cost_pp": 2.04,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.4529
+              ],
+              [
+                300,
+                0.4606
+              ],
+              [
+                600,
+                0.4027
+              ],
+              [
+                900,
+                0.4326
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2853734,
+            "hit_tokens": 960904,
+            "hit_rate": 0.3367,
+            "per_class": {
+              "agentic": 0.9176,
+              "chat": 0.4507,
+              "struct": 0.4024,
+              "trans": 0.0008,
+              "warm_chat": 0.6968
+            },
+            "per_class_tokens": {
+              "agentic": 213132,
+              "chat": 536935,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.0614,
+              "trans": 0.6953
+            },
+            "evicted_tokens": 2482992,
+            "steady_hit_rate": 0.3503,
+            "switch_cost_pp": -2.85,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3218
+              ],
+              [
+                300,
+                0.3869
+              ],
+              [
+                600,
+                0.2787
+              ],
+              [
+                900,
+                0.3503
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3792847,
+            "hit_tokens": 1864376,
+            "hit_rate": 0.4916,
+            "per_class": {
+              "agentic": 0.9071,
+              "chat": 0.2958,
+              "struct": 0.1846,
+              "trans": 0.0002,
+              "warm_chat": 0.729
+            },
+            "per_class_tokens": {
+              "agentic": 1571898,
+              "chat": 294976,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.0299,
+              "trans": 0.8339
+            },
+            "evicted_tokens": 2475104,
+            "steady_hit_rate": 0.55,
+            "switch_cost_pp": -12.61,
+            "dominant_class": "agentic",
+            "t90_s": 180,
+            "bins_300s": [
+              [
+                0,
+                0.424
+              ],
+              [
+                300,
+                0.5362
+              ],
+              [
+                600,
+                0.435
+              ],
+              [
+                900,
+                0.55
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 833396,
+            "hit_tokens": 316640,
+            "hit_rate": 0.3799,
+            "per_class": {
+              "agentic": 0.9411,
+              "chat": 0.2986,
+              "struct": 0.2422,
+              "trans": 0.0,
+              "warm_chat": 0.5623
+            },
+            "per_class_tokens": {
+              "agentic": 262628,
+              "chat": 60203,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.0748,
+              "trans": 0.8566
+            },
+            "evicted_tokens": 629328,
+            "steady_hit_rate": 0.3799,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3799
+              ]
+            ]
+          }
+        }
+      },
+      "tlru": {
+        "info": {
+          "hit_rate": 0.33834115457537617,
+          "requests": 15800,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 162701,
+          "prefill_steps": 14577,
+          "send_lag_p99_ms": 209.755,
+          "wall_s": 13.1
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 620005,
+            "hit_tokens": 174624,
+            "hit_rate": 0.2816,
+            "per_class": {
+              "agentic": 0.8979,
+              "chat": 0.2429,
+              "struct": 0.4614,
+              "trans": 0.0015,
+              "warm_chat": 0.4049
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 19500
+            },
+            "per_type": {
+              "none": 0.1588,
+              "trans": 0.8325
+            },
+            "evicted_tokens": 363472,
+            "steady_hit_rate": 0.2816,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2816
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3076488,
+            "hit_tokens": 1293952,
+            "hit_rate": 0.4206,
+            "per_class": {
+              "agentic": 0.703,
+              "chat": 0.0583,
+              "struct": 0.7492,
+              "trans": 0.0001,
+              "warm_chat": 0.7083
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 120190,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 144000
+            },
+            "per_type": {
+              "none": 0.384,
+              "trans": 0.6248
+            },
+            "evicted_tokens": 2210744,
+            "steady_hit_rate": 0.4462,
+            "switch_cost_pp": -0.36,
+            "dominant_class": "struct",
+            "t90_s": 960,
+            "bins_300s": [
+              [
+                0,
+                0.4426
+              ],
+              [
+                300,
+                0.4174
+              ],
+              [
+                600,
+                0.3767
+              ],
+              [
+                900,
+                0.4462
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2850053,
+            "hit_tokens": 682272,
+            "hit_rate": 0.2394,
+            "per_class": {
+              "agentic": 0.5532,
+              "chat": 0.073,
+              "struct": 0.5748,
+              "trans": 0.0002,
+              "warm_chat": 0.6355
+            },
+            "per_class_tokens": {
+              "agentic": 209356,
+              "chat": 537030,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.0825,
+              "trans": 0.4716
+            },
+            "evicted_tokens": 2756056,
+            "steady_hit_rate": 0.297,
+            "switch_cost_pp": -9.03,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2067
+              ],
+              [
+                300,
+                0.2756
+              ],
+              [
+                600,
+                0.1583
+              ],
+              [
+                900,
+                0.297
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3784716,
+            "hit_tokens": 1289416,
+            "hit_rate": 0.3407,
+            "per_class": {
+              "agentic": 0.5327,
+              "chat": 0.0867,
+              "struct": 0.5153,
+              "trans": 0.0001,
+              "warm_chat": 0.7148
+            },
+            "per_class_tokens": {
+              "agentic": 1563092,
+              "chat": 295651,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.0813,
+              "trans": 0.541
+            },
+            "evicted_tokens": 3032832,
+            "steady_hit_rate": 0.33,
+            "switch_cost_pp": -0.29,
+            "dominant_class": "agentic",
+            "t90_s": 180,
+            "bins_300s": [
+              [
+                0,
+                0.3271
+              ],
+              [
+                300,
+                0.3876
+              ],
+              [
+                600,
+                0.3064
+              ],
+              [
+                900,
+                0.33
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 846124,
+            "hit_tokens": 303872,
+            "hit_rate": 0.3591,
+            "per_class": {
+              "agentic": 0.7077,
+              "chat": 0.0844,
+              "struct": 0.5865,
+              "trans": 0.0,
+              "warm_chat": 0.5
+            },
+            "per_class_tokens": {
+              "agentic": 275210,
+              "chat": 60349,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.1798,
+              "trans": 0.6337
+            },
+            "evicted_tokens": 661224,
+            "steady_hit_rate": 0.3591,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3591
+              ]
+            ]
+          }
+        }
+      },
+      "heter_cache": {
+        "info": {
+          "hit_rate": 0.46536003029918693,
+          "requests": 15800,
+          "map_lookups": null,
+          "map_misses": null,
+          "steps": 169184,
+          "prefill_steps": 14748,
+          "send_lag_p99_ms": 198.288,
+          "wall_s": 37.1,
+          "regret_gate_stats": {
+            "joins": 55,
+            "cheapest_pick": 0
+          }
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 624505,
+            "hit_tokens": 181200,
+            "hit_rate": 0.2901,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.7041,
+              "struct": 0.4268,
+              "trans": 0.0017,
+              "warm_chat": 0.6037
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "agentic": 0.9328,
+              "chat": 0.7346,
+              "struct": 0.9322,
+              "trans": 0.0
+            },
+            "evicted_tokens": 363984,
+            "steady_hit_rate": 0.2901,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.2901
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3072904,
+            "hit_tokens": 1312880,
+            "hit_rate": 0.4272,
+            "per_class": {
+              "agentic": 0.945,
+              "chat": 0.8097,
+              "struct": 0.6385,
+              "trans": 0.0008,
+              "warm_chat": 0.817
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 121106,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 139500
+            },
+            "per_type": {
+              "agentic": 0.9494,
+              "chat": 0.8571,
+              "struct": 0.9523,
+              "trans": 0.0
+            },
+            "evicted_tokens": 2182192,
+            "steady_hit_rate": 0.4297,
+            "switch_cost_pp": 1.49,
+            "dominant_class": "struct",
+            "t90_s": null,
+            "bins_300s": [
+              [
+                0,
+                0.4446
+              ],
+              [
+                300,
+                0.4458
+              ],
+              [
+                600,
+                0.3883
+              ],
+              [
+                900,
+                0.4297
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2854143,
+            "hit_tokens": 1160472,
+            "hit_rate": 0.4066,
+            "per_class": {
+              "agentic": 0.9115,
+              "chat": 0.7296,
+              "struct": 0.5091,
+              "trans": 0.0012,
+              "warm_chat": 0.7367
+            },
+            "per_class_tokens": {
+              "agentic": 213132,
+              "chat": 537344,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "agentic": 0.9195,
+              "chat": 0.7916,
+              "struct": 0.833,
+              "trans": 0.0
+            },
+            "evicted_tokens": 2284936,
+            "steady_hit_rate": 0.457,
+            "switch_cost_pp": -12.11,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3359
+              ],
+              [
+                300,
+                0.4519
+              ],
+              [
+                600,
+                0.3581
+              ],
+              [
+                900,
+                0.457
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3795376,
+            "hit_tokens": 2087488,
+            "hit_rate": 0.55,
+            "per_class": {
+              "agentic": 0.9318,
+              "chat": 0.7044,
+              "struct": 0.2615,
+              "trans": 0.0009,
+              "warm_chat": 0.8265
+            },
+            "per_class_tokens": {
+              "agentic": 1574836,
+              "chat": 294567,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "agentic": 0.939,
+              "chat": 0.8408,
+              "struct": 0.7334,
+              "trans": 0.0
+            },
+            "evicted_tokens": 2247016,
+            "steady_hit_rate": 0.5866,
+            "switch_cost_pp": -6.27,
+            "dominant_class": "agentic",
+            "t90_s": 480,
+            "bins_300s": [
+              [
+                0,
+                0.5239
+              ],
+              [
+                300,
+                0.5984
+              ],
+              [
+                600,
+                0.464
+              ],
+              [
+                900,
+                0.5866
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 831811,
+            "hit_tokens": 359672,
+            "hit_rate": 0.4324,
+            "per_class": {
+              "agentic": 0.965,
+              "chat": 0.6947,
+              "struct": 0.3315,
+              "trans": 0.0006,
+              "warm_chat": 0.5873
+            },
+            "per_class_tokens": {
+              "agentic": 259690,
+              "chat": 61556,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "agentic": 0.9649,
+              "chat": 0.7964,
+              "struct": 0.9177,
+              "trans": 0.0
+            },
+            "evicted_tokens": 590016,
+            "steady_hit_rate": 0.4324,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.4324
+              ]
+            ]
+          }
+        }
+      },
+      "opt": {
+        "info": {
+          "hit_rate": 0.5409502259072247,
+          "requests": 15800,
+          "map_lookups": 222265534,
+          "map_misses": 0,
+          "steps": 173466,
+          "prefill_steps": 14879,
+          "send_lag_p99_ms": 139.545,
+          "wall_s": 192.7,
+          "time_axis_iter": 3,
+          "residual": 9845
+        },
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 624505,
+            "hit_tokens": 187376,
+            "hit_rate": 0.3,
+            "per_class": {
+              "agentic": 0.9288,
+              "chat": 0.7286,
+              "struct": 0.4614,
+              "trans": 0.0017,
+              "warm_chat": 0.6037
+            },
+            "per_class_tokens": {
+              "agentic": 94294,
+              "chat": 6522,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.16,
+              "trans": 0.8837
+            },
+            "evicted_tokens": 352576,
+            "steady_hit_rate": 0.3,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3074032,
+            "hit_tokens": 1618952,
+            "hit_rate": 0.5267,
+            "per_class": {
+              "agentic": 0.9455,
+              "chat": 0.9432,
+              "struct": 0.8524,
+              "trans": 0.0017,
+              "warm_chat": 0.8291
+            },
+            "per_class_tokens": {
+              "agentic": 260127,
+              "chat": 122234,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 139500
+            },
+            "per_type": {
+              "none": 0.4466,
+              "trans": 0.9227
+            },
+            "evicted_tokens": 1885184,
+            "steady_hit_rate": 0.5445,
+            "switch_cost_pp": -4.3,
+            "dominant_class": "struct",
+            "t90_s": 1020,
+            "bins_300s": [
+              [
+                0,
+                0.5015
+              ],
+              [
+                300,
+                0.5566
+              ],
+              [
+                600,
+                0.5055
+              ],
+              [
+                900,
+                0.5445
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 2856865,
+            "hit_tokens": 1404792,
+            "hit_rate": 0.4917,
+            "per_class": {
+              "agentic": 0.9511,
+              "chat": 0.9351,
+              "struct": 0.9033,
+              "trans": 0.0025,
+              "warm_chat": 0.7782
+            },
+            "per_class_tokens": {
+              "agentic": 216982,
+              "chat": 536216,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 609000
+            },
+            "per_type": {
+              "none": 0.1461,
+              "trans": 0.8884
+            },
+            "evicted_tokens": 2044072,
+            "steady_hit_rate": 0.5608,
+            "switch_cost_pp": -15.21,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.4087
+              ],
+              [
+                300,
+                0.5221
+              ],
+              [
+                600,
+                0.447
+              ],
+              [
+                900,
+                0.5608
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3794475,
+            "hit_tokens": 2301496,
+            "hit_rate": 0.6065,
+            "per_class": {
+              "agentic": 0.942,
+              "chat": 0.9414,
+              "struct": 0.7306,
+              "trans": 0.0024,
+              "warm_chat": 0.8387
+            },
+            "per_class_tokens": {
+              "agentic": 1573935,
+              "chat": 294567,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 415500
+            },
+            "per_type": {
+              "none": 0.1267,
+              "trans": 0.9284
+            },
+            "evicted_tokens": 2032456,
+            "steady_hit_rate": 0.6188,
+            "switch_cost_pp": -1.3,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.6058
+              ],
+              [
+                300,
+                0.6527
+              ],
+              [
+                600,
+                0.5242
+              ],
+              [
+                900,
+                0.6188
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 828862,
+            "hit_tokens": 446960,
+            "hit_rate": 0.5392,
+            "per_class": {
+              "agentic": 0.9648,
+              "chat": 0.9221,
+              "struct": 0.8032,
+              "trans": 0.0021,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "agentic": 256741,
+              "chat": 61556,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.2579,
+              "trans": 0.9487
+            },
+            "evicted_tokens": 496680,
+            "steady_hit_rate": 0.5392,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.5392
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "phase_hit": {
+      "warmup": {
+        "lru": 0.2781,
+        "fifo": 0.2781,
+        "lfu": 0.2865,
+        "slru": 0.2897,
+        "s3_fifo": 0.2897,
+        "tlru": 0.2816,
+        "heter_cache": 0.2901,
+        "opt": 0.3,
+        "opt_minus_heter": 0.99
+      },
+      "p1": {
+        "lru": 0.3746,
+        "fifo": 0.3733,
+        "lfu": 0.422,
+        "slru": 0.4216,
+        "s3_fifo": 0.4374,
+        "tlru": 0.4206,
+        "heter_cache": 0.4272,
+        "opt": 0.5267,
+        "opt_minus_heter": 9.95
+      },
+      "p2": {
+        "lru": 0.3631,
+        "fifo": 0.3632,
+        "lfu": 0.1503,
+        "slru": 0.157,
+        "s3_fifo": 0.3367,
+        "tlru": 0.2394,
+        "heter_cache": 0.4066,
+        "opt": 0.4917,
+        "opt_minus_heter": 8.51
+      },
+      "p3": {
+        "lru": 0.5251,
+        "fifo": 0.5254,
+        "lfu": 0.3615,
+        "slru": 0.3902,
+        "s3_fifo": 0.4916,
+        "tlru": 0.3407,
+        "heter_cache": 0.55,
+        "opt": 0.6065,
+        "opt_minus_heter": 5.65
+      },
+      "cooldown": {
+        "lru": 0.417,
+        "fifo": 0.417,
+        "lfu": 0.3284,
+        "slru": 0.3568,
+        "s3_fifo": 0.3799,
+        "tlru": 0.3591,
+        "heter_cache": 0.4324,
+        "opt": 0.5392,
+        "opt_minus_heter": 10.68
+      }
+    },
+    "reverse": {
+      "lru": {
+        "hit_rate": 0.4236,
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 533167,
+            "hit_tokens": 95952,
+            "hit_rate": 0.18,
+            "per_class": {
+              "chat": 0.7996,
+              "struct": 0.3952,
+              "trans": 0.0003,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "chat": 22602,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "none": 0.126,
+              "trans": 0.8406
+            },
+            "evicted_tokens": 347224,
+            "steady_hit_rate": 0.18,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.18
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3401023,
+            "hit_tokens": 1746520,
+            "hit_rate": 0.5135,
+            "per_class": {
+              "agentic": 0.9276,
+              "chat": 0.5964,
+              "struct": 0.2538,
+              "trans": 0.0005,
+              "warm_chat": 0.8176
+            },
+            "per_class_tokens": {
+              "agentic": 1503484,
+              "chat": 141066,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 246000
+            },
+            "per_type": {
+              "none": 0.0424,
+              "trans": 0.9171
+            },
+            "evicted_tokens": 2165984,
+            "steady_hit_rate": 0.574,
+            "switch_cost_pp": -17.0,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.404
+              ],
+              [
+                300,
+                0.5631
+              ],
+              [
+                600,
+                0.4585
+              ],
+              [
+                900,
+                0.574
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 3032002,
+            "hit_tokens": 1192280,
+            "hit_rate": 0.3932,
+            "per_class": {
+              "agentic": 0.9486,
+              "chat": 0.5324,
+              "struct": 0.2053,
+              "trans": 0.0005,
+              "warm_chat": 0.777
+            },
+            "per_class_tokens": {
+              "agentic": 449364,
+              "chat": 531471,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 556500
+            },
+            "per_type": {
+              "none": 0.0296,
+              "trans": 0.8628
+            },
+            "evicted_tokens": 2423512,
+            "steady_hit_rate": 0.4017,
+            "switch_cost_pp": 4.49,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.4466
+              ],
+              [
+                300,
+                0.4046
+              ],
+              [
+                600,
+                0.3109
+              ],
+              [
+                900,
+                0.4017
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3441896,
+            "hit_tokens": 1309656,
+            "hit_rate": 0.3805,
+            "per_class": {
+              "agentic": 0.9352,
+              "chat": 0.3806,
+              "struct": 0.5189,
+              "trans": 0.0003,
+              "warm_chat": 0.7625
+            },
+            "per_class_tokens": {
+              "agentic": 286034,
+              "chat": 294691,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 309000
+            },
+            "per_type": {
+              "none": 0.2577,
+              "trans": 0.8227
+            },
+            "evicted_tokens": 2600816,
+            "steady_hit_rate": 0.3413,
+            "switch_cost_pp": 5.77,
+            "dominant_class": "struct",
+            "t90_s": 660,
+            "bins_300s": [
+              [
+                0,
+                0.399
+              ],
+              [
+                300,
+                0.4335
+              ],
+              [
+                600,
+                0.3336
+              ],
+              [
+                900,
+                0.3413
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 757854,
+            "hit_tokens": 272496,
+            "hit_rate": 0.3596,
+            "per_class": {
+              "agentic": 0.9284,
+              "chat": 0.4975,
+              "struct": 0.4037,
+              "trans": 0.0017,
+              "warm_chat": 0.7314
+            },
+            "per_class_tokens": {
+              "agentic": 135572,
+              "chat": 58093,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 64500
+            },
+            "per_type": {
+              "none": 0.1343,
+              "trans": 0.869
+            },
+            "evicted_tokens": 609032,
+            "steady_hit_rate": 0.3596,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.3596
+              ]
+            ]
+          }
+        }
+      },
+      "heter_cache": {
+        "hit_rate": 0.4534,
+        "phases": {
+          "warmup": {
+            "prompt_tokens": 533167,
+            "hit_tokens": 99216,
+            "hit_rate": 0.1861,
+            "per_class": {
+              "chat": 0.8555,
+              "struct": 0.408,
+              "trans": 0.0003,
+              "warm_chat": 0.658
+            },
+            "per_class_tokens": {
+              "chat": 22602,
+              "struct": 156864,
+              "trans": 329701,
+              "warm_chat": 24000
+            },
+            "per_type": {
+              "chat": 0.8418,
+              "struct": 0.9496,
+              "trans": 0.0
+            },
+            "evicted_tokens": 343248,
+            "steady_hit_rate": 0.1861,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.1861
+              ]
+            ]
+          },
+          "p1": {
+            "prompt_tokens": 3398074,
+            "hit_tokens": 1843256,
+            "hit_rate": 0.5424,
+            "per_class": {
+              "agentic": 0.9411,
+              "chat": 0.8585,
+              "struct": 0.4153,
+              "trans": 0.0007,
+              "warm_chat": 0.8176
+            },
+            "per_class_tokens": {
+              "agentic": 1500535,
+              "chat": 141066,
+              "struct": 260064,
+              "trans": 1250409,
+              "warm_chat": 246000
+            },
+            "per_type": {
+              "agentic": 0.9452,
+              "chat": 0.8652,
+              "struct": 0.8332,
+              "trans": 0.0
+            },
+            "evicted_tokens": 2071880,
+            "steady_hit_rate": 0.6012,
+            "switch_cost_pp": -18.28,
+            "dominant_class": "agentic",
+            "t90_s": 120,
+            "bins_300s": [
+              [
+                0,
+                0.4185
+              ],
+              [
+                300,
+                0.6007
+              ],
+              [
+                600,
+                0.4912
+              ],
+              [
+                900,
+                0.6012
+              ]
+            ]
+          },
+          "p2": {
+            "prompt_tokens": 3034951,
+            "hit_tokens": 1310184,
+            "hit_rate": 0.4317,
+            "per_class": {
+              "agentic": 0.9487,
+              "chat": 0.7198,
+              "struct": 0.3695,
+              "trans": 0.0012,
+              "warm_chat": 0.7313
+            },
+            "per_class_tokens": {
+              "agentic": 452313,
+              "chat": 531471,
+              "struct": 243552,
+              "trans": 1251115,
+              "warm_chat": 556500
+            },
+            "per_type": {
+              "agentic": 0.945,
+              "chat": 0.7912,
+              "struct": 0.7882,
+              "trans": 0.0
+            },
+            "evicted_tokens": 2302936,
+            "steady_hit_rate": 0.4449,
+            "switch_cost_pp": 2.01,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.465
+              ],
+              [
+                300,
+                0.4532
+              ],
+              [
+                600,
+                0.3546
+              ],
+              [
+                900,
+                0.4449
+              ]
+            ]
+          },
+          "p3": {
+            "prompt_tokens": 3441896,
+            "hit_tokens": 1396272,
+            "hit_rate": 0.4057,
+            "per_class": {
+              "agentic": 0.9265,
+              "chat": 0.7153,
+              "struct": 0.4935,
+              "trans": 0.0004,
+              "warm_chat": 0.8415
+            },
+            "per_class_tokens": {
+              "agentic": 286034,
+              "chat": 294691,
+              "struct": 1337472,
+              "trans": 1214699,
+              "warm_chat": 309000
+            },
+            "per_type": {
+              "agentic": 0.9394,
+              "chat": 0.8627,
+              "struct": 0.9455,
+              "trans": 0.0
+            },
+            "evicted_tokens": 2509488,
+            "steady_hit_rate": 0.3978,
+            "switch_cost_pp": 4.32,
+            "dominant_class": "struct",
+            "t90_s": 900,
+            "bins_300s": [
+              [
+                0,
+                0.441
+              ],
+              [
+                300,
+                0.4158
+              ],
+              [
+                600,
+                0.3544
+              ],
+              [
+                900,
+                0.3978
+              ]
+            ]
+          },
+          "cooldown": {
+            "prompt_tokens": 757854,
+            "hit_tokens": 305520,
+            "hit_rate": 0.4031,
+            "per_class": {
+              "agentic": 0.9198,
+              "chat": 0.6306,
+              "struct": 0.5883,
+              "trans": 0.0003,
+              "warm_chat": 0.6525
+            },
+            "per_class_tokens": {
+              "agentic": 135572,
+              "chat": 58093,
+              "struct": 173376,
+              "trans": 326313,
+              "warm_chat": 64500
+            },
+            "per_type": {
+              "agentic": 0.9305,
+              "chat": 0.7266,
+              "struct": 0.9393,
+              "trans": 0.0
+            },
+            "evicted_tokens": 582512,
+            "steady_hit_rate": 0.4031,
+            "switch_cost_pp": 0.0,
+            "dominant_class": "trans",
+            "t90_s": 0,
+            "bins_300s": [
+              [
+                0,
+                0.4031
+              ]
+            ]
+          }
+        }
+      }
+    }
+  }
+}

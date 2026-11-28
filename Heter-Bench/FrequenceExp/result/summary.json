@@ -1,0 +1,559 @@
+{
+  "A1": {
+    "lru": {
+      "hit_rate_pct": 76.8362,
+      "total_requests": 12113,
+      "prompt_tokens": 25001232,
+      "cached_tokens": 19210000,
+      "ttft_p50_ms": 7.69,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 274.51
+    },
+    "fifo": {
+      "hit_rate_pct": 76.8362,
+      "total_requests": 12113,
+      "prompt_tokens": 25001232,
+      "cached_tokens": 19210000,
+      "ttft_p50_ms": 7.69,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 274.51
+    },
+    "lfu": {
+      "hit_rate_pct": 82.044,
+      "total_requests": 12113,
+      "prompt_tokens": 25001232,
+      "cached_tokens": 20512000,
+      "ttft_p50_ms": 7.69,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 263.79
+    },
+    "slru": {
+      "hit_rate_pct": 81.924,
+      "total_requests": 12113,
+      "prompt_tokens": 25001232,
+      "cached_tokens": 20482000,
+      "ttft_p50_ms": 7.69,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 264.6
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 80.756,
+      "total_requests": 12113,
+      "prompt_tokens": 25001232,
+      "cached_tokens": 20190000,
+      "ttft_p50_ms": 7.69,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 264.44
+    },
+    "heter_cache": {
+      "hit_rate_pct": 75.7643,
+      "total_requests": 12113,
+      "prompt_tokens": 25001232,
+      "cached_tokens": 18942000,
+      "ttft_p50_ms": 7.69,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 321.7,
+      "regret_gate_stats": {
+        "joins": 35,
+        "cheapest_pick": 0,
+        "r_struct": 0.1875
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 88.8836,
+      "total_requests": 12113,
+      "prompt_tokens": 25001232,
+      "cached_tokens": 22222000,
+      "ttft_p50_ms": 7.69,
+      "ttft_p90_ms": 34.51,
+      "ttft_p99_ms": 248.09
+    }
+  },
+  "A2": {
+    "lru": {
+      "hit_rate_pct": 47.4066,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 11852000,
+      "ttft_p50_ms": 60.58,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 294.62
+    },
+    "fifo": {
+      "hit_rate_pct": 47.3826,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 11846000,
+      "ttft_p50_ms": 60.58,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 294.62
+    },
+    "lfu": {
+      "hit_rate_pct": 59.1503,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14788000,
+      "ttft_p50_ms": 52.32,
+      "ttft_p90_ms": 93.8,
+      "ttft_p99_ms": 262.26
+    },
+    "slru": {
+      "hit_rate_pct": 59.1503,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14788000,
+      "ttft_p50_ms": 52.33,
+      "ttft_p90_ms": 93.78,
+      "ttft_p99_ms": 262.06
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 59.1663,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14792000,
+      "ttft_p50_ms": 52.89,
+      "ttft_p90_ms": 93.86,
+      "ttft_p99_ms": 261.1
+    },
+    "heter_cache": {
+      "hit_rate_pct": 54.6784,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 13670000,
+      "ttft_p50_ms": 55.77,
+      "ttft_p90_ms": 121.81,
+      "ttft_p99_ms": 270.44,
+      "regret_gate_stats": {
+        "joins": 9,
+        "cheapest_pick": 0,
+        "r_struct": 0.0
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 64.2301,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 16058000,
+      "ttft_p50_ms": 49.04,
+      "ttft_p90_ms": 89.43,
+      "ttft_p99_ms": 248.09
+    }
+  },
+  "B": {
+    "lru": {
+      "hit_rate_pct": 60.8032,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 15092880,
+      "ttft_p50_ms": 36.37,
+      "ttft_p90_ms": 253.36,
+      "ttft_p99_ms": 306.18
+    },
+    "fifo": {
+      "hit_rate_pct": 60.8032,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 15092880,
+      "ttft_p50_ms": 36.37,
+      "ttft_p90_ms": 253.36,
+      "ttft_p99_ms": 306.18
+    },
+    "lfu": {
+      "hit_rate_pct": 58.5836,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 14541912,
+      "ttft_p50_ms": 44.45,
+      "ttft_p90_ms": 233.18,
+      "ttft_p99_ms": 294.12
+    },
+    "slru": {
+      "hit_rate_pct": 59.7653,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 14835256,
+      "ttft_p50_ms": 43.32,
+      "ttft_p90_ms": 226.16,
+      "ttft_p99_ms": 280.77
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 60.5001,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 15017648,
+      "ttft_p50_ms": 42.23,
+      "ttft_p90_ms": 252.25,
+      "ttft_p99_ms": 295.32
+    },
+    "heter_cache": {
+      "hit_rate_pct": 65.6358,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 16292464,
+      "ttft_p50_ms": 33.4,
+      "ttft_p90_ms": 245.4,
+      "ttft_p99_ms": 273.08,
+      "regret_gate_stats": {
+        "joins": 81,
+        "cheapest_pick": 0
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 77.5908,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 19259992,
+      "ttft_p50_ms": 28.09,
+      "ttft_p90_ms": 92.54,
+      "ttft_p99_ms": 268.71
+    }
+  },
+  "sweep_A2_a0": {
+    "lru": {
+      "hit_rate_pct": 28.0952,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 7024000,
+      "ttft_p50_ms": 73.29,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 396.03
+    },
+    "fifo": {
+      "hit_rate_pct": 28.0792,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 7020000,
+      "ttft_p50_ms": 73.32,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 396.03
+    },
+    "lfu": {
+      "hit_rate_pct": 43.4947,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 10874000,
+      "ttft_p50_ms": 63.46,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 304.69
+    },
+    "slru": {
+      "hit_rate_pct": 43.1667,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 10792000,
+      "ttft_p50_ms": 63.46,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 310.3
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 41.3908,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 10348000,
+      "ttft_p50_ms": 64.43,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 310.65
+    },
+    "heter_cache": {
+      "hit_rate_pct": 38.6229,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 9656000,
+      "ttft_p50_ms": 66.35,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 324.21,
+      "regret_gate_stats": {
+        "joins": 101,
+        "cheapest_pick": 0
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 59.2303,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14808000,
+      "ttft_p50_ms": 52.78,
+      "ttft_p90_ms": 94.57,
+      "ttft_p99_ms": 261.16
+    }
+  },
+  "sweep_A2_a0.8": {
+    "lru": {
+      "hit_rate_pct": 41.3988,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 10350000,
+      "ttft_p50_ms": 64.43,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 320.85
+    },
+    "fifo": {
+      "hit_rate_pct": 41.3908,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 10348000,
+      "ttft_p50_ms": 64.43,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 321.17
+    },
+    "lfu": {
+      "hit_rate_pct": 56.1184,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14030000,
+      "ttft_p50_ms": 54.81,
+      "ttft_p90_ms": 107.74,
+      "ttft_p99_ms": 269.46
+    },
+    "slru": {
+      "hit_rate_pct": 56.1424,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14036000,
+      "ttft_p50_ms": 54.81,
+      "ttft_p90_ms": 107.73,
+      "ttft_p99_ms": 269.54
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 54.8224,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 13706000,
+      "ttft_p50_ms": 55.43,
+      "ttft_p90_ms": 120.61,
+      "ttft_p99_ms": 270.44
+    },
+    "heter_cache": {
+      "hit_rate_pct": 50.6945,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 12674000,
+      "ttft_p50_ms": 57.82,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 284.95,
+      "regret_gate_stats": {
+        "joins": 22,
+        "cheapest_pick": 0
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 62.7262,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 15682000,
+      "ttft_p50_ms": 50.0,
+      "ttft_p90_ms": 90.39,
+      "ttft_p99_ms": 248.09
+    }
+  },
+  "sweep_A2_a1": {
+    "lru": {
+      "hit_rate_pct": 47.4066,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 11852000,
+      "ttft_p50_ms": 60.58,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 294.62
+    },
+    "fifo": {
+      "hit_rate_pct": 47.3826,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 11846000,
+      "ttft_p50_ms": 60.58,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 294.62
+    },
+    "lfu": {
+      "hit_rate_pct": 59.1503,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14788000,
+      "ttft_p50_ms": 52.32,
+      "ttft_p90_ms": 93.8,
+      "ttft_p99_ms": 262.26
+    },
+    "slru": {
+      "hit_rate_pct": 59.1503,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14788000,
+      "ttft_p50_ms": 52.33,
+      "ttft_p90_ms": 93.78,
+      "ttft_p99_ms": 262.06
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 59.1663,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14792000,
+      "ttft_p50_ms": 52.89,
+      "ttft_p90_ms": 93.86,
+      "ttft_p99_ms": 261.1
+    },
+    "heter_cache": {
+      "hit_rate_pct": 54.6784,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 13670000,
+      "ttft_p50_ms": 55.77,
+      "ttft_p90_ms": 121.81,
+      "ttft_p99_ms": 270.44,
+      "regret_gate_stats": {
+        "joins": 9,
+        "cheapest_pick": 0,
+        "r_struct": 0.0
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 64.2301,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 16058000,
+      "ttft_p50_ms": 49.04,
+      "ttft_p90_ms": 89.43,
+      "ttft_p99_ms": 248.09
+    }
+  },
+  "sweep_A2_a1.2": {
+    "lru": {
+      "hit_rate_pct": 53.0545,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 13264000,
+      "ttft_p50_ms": 56.7,
+      "ttft_p90_ms": 154.06,
+      "ttft_p99_ms": 275.76
+    },
+    "fifo": {
+      "hit_rate_pct": 53.0625,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 13266000,
+      "ttft_p50_ms": 56.65,
+      "ttft_p90_ms": 154.0,
+      "ttft_p99_ms": 275.76
+    },
+    "lfu": {
+      "hit_rate_pct": 61.6542,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 15414000,
+      "ttft_p50_ms": 50.96,
+      "ttft_p90_ms": 91.35,
+      "ttft_p99_ms": 248.18
+    },
+    "slru": {
+      "hit_rate_pct": 61.6542,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 15414000,
+      "ttft_p50_ms": 50.96,
+      "ttft_p90_ms": 91.35,
+      "ttft_p99_ms": 248.18
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 62.4222,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 15606000,
+      "ttft_p50_ms": 50.0,
+      "ttft_p90_ms": 90.39,
+      "ttft_p99_ms": 248.09
+    },
+    "heter_cache": {
+      "hit_rate_pct": 57.2303,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14308000,
+      "ttft_p50_ms": 53.85,
+      "ttft_p90_ms": 101.97,
+      "ttft_p99_ms": 266.49,
+      "regret_gate_stats": {
+        "joins": 9,
+        "cheapest_pick": 0,
+        "r_struct": 0.0
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 65.4061,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 16352000,
+      "ttft_p50_ms": 48.08,
+      "ttft_p90_ms": 88.47,
+      "ttft_p99_ms": 248.09
+    }
+  }
+}

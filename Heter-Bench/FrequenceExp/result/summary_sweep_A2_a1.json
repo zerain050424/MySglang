@@ -1,0 +1,82 @@
+{
+  "sweep_A2_a1": {
+    "lru": {
+      "hit_rate_pct": 47.4066,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 11852000,
+      "ttft_p50_ms": 60.58,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 294.62
+    },
+    "fifo": {
+      "hit_rate_pct": 47.3826,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 11846000,
+      "ttft_p50_ms": 60.58,
+      "ttft_p90_ms": 248.09,
+      "ttft_p99_ms": 294.62
+    },
+    "lfu": {
+      "hit_rate_pct": 59.1503,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14788000,
+      "ttft_p50_ms": 52.32,
+      "ttft_p90_ms": 93.8,
+      "ttft_p99_ms": 262.26
+    },
+    "slru": {
+      "hit_rate_pct": 59.1503,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14788000,
+      "ttft_p50_ms": 52.33,
+      "ttft_p90_ms": 93.78,
+      "ttft_p99_ms": 262.06
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 59.1663,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 14792000,
+      "ttft_p50_ms": 52.89,
+      "ttft_p90_ms": 93.86,
+      "ttft_p99_ms": 261.1
+    },
+    "heter_cache": {
+      "hit_rate_pct": 54.6784,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 13670000,
+      "ttft_p50_ms": 55.77,
+      "ttft_p90_ms": 121.81,
+      "ttft_p99_ms": 270.44,
+      "regret_gate_stats": {
+        "joins": 9,
+        "cheapest_pick": 0,
+        "r_struct": 0.0
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 64.2301,
+      "total_requests": 23164,
+      "prompt_tokens": 25000728,
+      "cached_tokens": 16058000,
+      "ttft_p50_ms": 49.04,
+      "ttft_p90_ms": 89.43,
+      "ttft_p99_ms": 248.09
+    }
+  }
+}

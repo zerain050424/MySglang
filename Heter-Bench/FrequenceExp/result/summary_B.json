@@ -1,0 +1,81 @@
+{
+  "B": {
+    "lru": {
+      "hit_rate_pct": 60.8032,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 15092880,
+      "ttft_p50_ms": 36.37,
+      "ttft_p90_ms": 253.36,
+      "ttft_p99_ms": 306.18
+    },
+    "fifo": {
+      "hit_rate_pct": 60.8032,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 15092880,
+      "ttft_p50_ms": 36.37,
+      "ttft_p90_ms": 253.36,
+      "ttft_p99_ms": 306.18
+    },
+    "lfu": {
+      "hit_rate_pct": 58.5836,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 14541912,
+      "ttft_p50_ms": 44.45,
+      "ttft_p90_ms": 233.18,
+      "ttft_p99_ms": 294.12
+    },
+    "slru": {
+      "hit_rate_pct": 59.7653,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 14835256,
+      "ttft_p50_ms": 43.32,
+      "ttft_p90_ms": 226.16,
+      "ttft_p99_ms": 280.77
+    },
+    "s3_fifo": {
+      "hit_rate_pct": 60.5001,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 15017648,
+      "ttft_p50_ms": 42.23,
+      "ttft_p90_ms": 252.25,
+      "ttft_p99_ms": 295.32
+    },
+    "heter_cache": {
+      "hit_rate_pct": 65.6358,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 16292464,
+      "ttft_p50_ms": 33.4,
+      "ttft_p90_ms": 245.4,
+      "ttft_p99_ms": 273.08,
+      "regret_gate_stats": {
+        "joins": 81,
+        "cheapest_pick": 0
+      },
+      "victim_overrides": {
+        "reuse:chat": {
+          "picks": 0,
+          "abstains": 0
+        },
+        "reuse:agentic": {
+          "picks": 0,
+          "abstains": 0
+        }
+      }
+    },
+    "opt": {
+      "hit_rate_pct": 77.5908,
+      "total_requests": 21141,
+      "prompt_tokens": 24822515,
+      "cached_tokens": 19259992,
+      "ttft_p50_ms": 28.09,
+      "ttft_p90_ms": 92.54,
+      "ttft_p99_ms": 268.71
+    }
+  }
+}
