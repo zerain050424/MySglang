@@ -11,9 +11,6 @@ class SimConfig:
     """单次仿真的可调配置项。"""
 
     capacity: int = 4096
-    value_horizon_s: float = 120.0
-    value_smoothing_k: float = 4.0
-    value_floor_tokens: float = 0.0
     ageing_mode: str = "queue_ttl"
     session_ttl_k: float = 3.0
     session_ttl_min_s: float = 60.0
@@ -45,14 +42,9 @@ def build_policy_config(cfg: SimConfig) -> Optional[Dict[str, Any]]:
                 "session_ttl_max_s": cfg.session_ttl_max_s,
                 "session_ttl_min_gaps": cfg.session_ttl_min_gaps,
             },
-            "value": {
-                "horizon_s": cfg.value_horizon_s,
-                "smoothing_k": cfg.value_smoothing_k,
-                "floor_tokens": cfg.value_floor_tokens,
-                "seed": cfg.seed,
-            },
         }
         if cfg.chain_policy is not None:
+            # Batch 2 删除旧臂前，heter_*chain 臂应在此响亮失败而非静默降级。
             config["chain"] = cfg.chain_policy
         if cfg.regret_gate is not None:
             config["regret_gate"] = cfg.regret_gate

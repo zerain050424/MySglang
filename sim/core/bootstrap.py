@@ -105,11 +105,9 @@ def load(force: bool = False) -> Dict[str, Any]:
     )
     from sglang.srt.mem_cache.cache_init_params import CacheInitParams
     from sglang.srt.mem_cache.evict_policy import HeterCacheStrategy
-    from sglang.srt.mem_cache.heter_cache.occupancy import QueueOccupancyTracker
     from sglang.srt.mem_cache.heter_cache.radix_cache import HeterCacheRadixCache
     from sglang.srt.mem_cache.heter_cache.utils import (
         HeterCacheNodeTag,
-        QueueValueParams,
         SessionRegistry,
         SessionType,
         VALUE_QUEUES,
@@ -129,8 +127,6 @@ def load(force: bool = False) -> Dict[str, Any]:
         "EvictParams": EvictParams,
         "EvictResult": EvictResult,
         "HeterCacheStrategy": HeterCacheStrategy,
-        "QueueValueParams": QueueValueParams,
-        "QueueOccupancyTracker": QueueOccupancyTracker,
         "SessionRegistry": SessionRegistry,
         "SessionType": SessionType,
         "HeterCacheNodeTag": HeterCacheNodeTag,

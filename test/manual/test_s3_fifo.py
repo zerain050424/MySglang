@@ -54,8 +54,6 @@ def _load_evict_policy():
 
     for mod in (
         "utils",
-        "occupancy",
-        "value",
         "node_share",
         "override",
         "regret_gate",

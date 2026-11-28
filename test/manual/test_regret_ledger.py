@@ -374,9 +374,7 @@ def _cache(st, nodes, led, clock):
     cache.eviction_strategy = st
     cache.session_registry = st.session_registry
     cache.node_share = st.node_share
-    cache.occupancy = st.occupancy
     cache.telemetry = st.telemetry
-    cache.realized = st.realized
     cache._needs_capacity = False
     cache.page_size = 1
     cache.is_eagle = False
@@ -384,7 +382,6 @@ def _cache(st, nodes, led, clock):
     cache._regret = led
     cache._regret_source = "unknown"
     cache._hit_recorder = None
-    cache._record_insert = None
     cache.force_agentic = False
     cache.token_to_kv_pool_allocator = FakeAllocator()
     cache.kv_events = FakeEvents()
@@ -398,13 +395,8 @@ def _cache(st, nodes, led, clock):
         node.parent = cache.root_node
         cache.root_node.children[node.ckey] = node
         cache.evictable_leaves.add(node)
-    # one-shot 节点不进占用账本（record_insert 自己会跳过）
-    for node in nodes:
-        if not st.is_one_shot(node):
-            st.record_insert(node)
     shc.HeterCacheRadixCache._delete_leaf = _evl._delete_leaf
     shc.HeterCacheRadixCache.update_eviction_metrics = _evl._update_eviction_metrics
-    shc.HeterCacheRadixCache._per_queue_token_count = _evl._per_queue_token_count
     return cache
 
 

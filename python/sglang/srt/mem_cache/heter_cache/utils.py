@@ -2,14 +2,13 @@
 
 三个消费者都依赖这里，所以口径必须单点定义，避免"策略算一套、指标算一套"：
 
-* ``evict_policy``：跨队列仲裁与 one-shot 判定；
-* ``override``：改写器的作用域、共享数阈值、会话类型，以及 chat/agentic
-  队内共用的复用分（lognormal 条件生存概率，``ReuseScoreEvict``）；
-* ``selector`` / profile：队列标签、占用口径与已兑现价值密度（VD）。
+* ``evict_policy``：两阶段裁决与 one-shot 判定；
+* ``override``：Stage 1 链形定价的作用域、共享数阈值、会话类型；
+* ``selector`` / profile：队列标签与占用口径。
 
 命名约定：``HeterCacheNodeTag`` 是**节点级**标签（KV 片段出生时盖章），
 ``SessionType`` 是**会话级**分类（由分类器推得）。两者经常不一致，判定归属时
-必须明确用哪一个（见 ``is_one_shot`` 与 ``ReuseScoreEvict.pick``）。
+必须明确用哪一个（见 ``is_one_shot``）。
 
 进程级状态只有一处：``SessionRegistry.global_instance()``。它被所有 radix cache
 实例共享，因此 ``clear()`` 是全局语义（这正是 ``/flush_cache`` 需要的）。
@@ -148,9 +147,8 @@ def session_type_to_node_tag(session_type: SessionType) -> HeterCacheNodeTag:
 # {"reuse":{...},"share":{...},"value":{...}}，
 # 拼错的键会在构造处报错——实验配置静默失效比启动失败更难查。
 #
-#   ReuseParams        : CHAT / AGENTIC 共用的队内复用分排序（两队列同一口径）
-#   ShareParams        : 共享会话数阈值（决定 one-shot 分界与保护范围）
-#   QueueValueParams   : 已兑现价值密度（VD）的时间尺度与统计下限
+#   ShareParams        : 共享会话数阈值与 Stage 0 老化/豁免参数
+#   RegretGateParams   : 滑窗后悔率追踪 + Stage 1 链形定价
 # ---------------------------------------------------------------------------
 
 
@@ -276,149 +274,43 @@ class ShareParams:
 
 
 @dataclasses.dataclass
-class ReuseParams:
-    """CHAT / AGENTIC 共用的队内复用分排序参数。
-
-    两个队列用同一套公式与同一组旋钮，只有 mu/sigma 不同（按节点生效标签取
-    ``HeterCacheNodeTag.reuse_config``）：
-
-        score = P(reuse in (elapsed, elapsed + reuse_window_s] | not reused by elapsed)
-
-    分数越小越先淘汰。会话级轮询（RR）已整体删除：它的排序键是「最久没被削过」，
-    与「最不可能被复用」正交，会让刚起、30s 后必然回来的会话排在最前。
-
-    Attributes:
-        enabled: 是否启用复用分排序；关闭时 chat/agentic 队内弃权（走兜底）。
-        reuse_window_s: 预测窗口 H（秒）。
-    """
-
-    enabled: bool = True
-    reuse_window_s: float = DEFAULT_REUSE_WINDOW_S
-
-    def __post_init__(self):
-        if not isinstance(self.enabled, bool):
-            raise ValueError(f"reuse.enabled must be bool, got {self.enabled!r}")
-        if self.reuse_window_s <= 0:
-            raise ValueError(
-                f"reuse.reuse_window_s must be > 0, got {self.reuse_window_s}"
-            )
-
-    @classmethod
-    def from_any(cls, value=None) -> "ReuseParams":
-        return _coerce_params(cls, value, name="reuse")
-
-    def as_dict(self) -> dict:
-        return dataclasses.asdict(self)
-
-
-@dataclasses.dataclass
-class ChainParams:
-    """chat / agentic 队内的链形保护参数（chain_lru 的 heter 队内版）。
-
-    与独立策略 ``ChainLRUStrategy`` 同一条实测结论：match 刷新整条匹配路径的
-    recency，私有单子链要么全新要么全旧；链成为全局最旧后会被一路剥穿，
-    归零后进入「整链重插 → 再被剥穿」的死循环（tail-stress 实测 warm 整链丢失
-    52%，P90 是 OPT 上界的 5 倍）。队内版排序键 =
-    ``(last_access_time + penalty, -remain, node.id)``，``min`` 即淘汰：
-
-    * 自适应锚（区别于独立策略的全局 floor）：锚 = max(锚下限先验,
-      **链上最深重读节点的深度**)——重读边界 = 该会话上次被命中的前缀长度，
-      正是它下一轮要读的位置。罚 ``weight × (锚 − remain)`` 秒，剥得越深罚越重。
-    * 证据门固定为「重读过 ∪ 会话回来过」（四 cell 实测两档单门互堵，
-      multiturn 并集两头通吃，见 mixexp/chain_shape_report.md §五）；
-      会话终结（session_expired 口径）时释放锚，防死会话占着保护不放。
-    * 砍链尾：平票时先剥 remain 大的叶子（长链砍尾只损失尾巴）。
-
-    Attributes:
-        enabled: 默认 False——不装配时 chat/agentic 队内仍走 ReuseScoreEvict，
-            默认行为逐位不变。
-        floor_tokens: 锚下限先验（token）。0 = 纯自适应（只护重读边界）。
-        weight: 缺口罚斜率（秒/token）。
-        min_gaps: 「会话回来过」的最小轮间隔观测数（SessionRegistry.gaps）。
-        tail_first: 平票时是否先剥长链的尾。
-        expire_anchors: 会话终结是否释放锚（生产建议 True）。
-    """
-
-    enabled: bool = False
-    floor_tokens: int = 8192
-    weight: float = 0.02
-    min_gaps: int = 1
-    tail_first: bool = True
-    expire_anchors: bool = True
-
-    def __post_init__(self):
-        if self.floor_tokens < 0:
-            raise ValueError(f"chain.floor_tokens must be >= 0, got {self.floor_tokens}")
-        if self.weight < 0:
-            raise ValueError(f"chain.weight must be >= 0, got {self.weight}")
-        if self.min_gaps < 1:
-            raise ValueError(f"chain.min_gaps must be >= 1, got {self.min_gaps}")
-
-    @classmethod
-    def from_any(cls, value=None) -> "ChainParams":
-        return _coerce_params(cls, value, name="chain")
-
-    def as_dict(self) -> dict:
-        return dataclasses.asdict(self)
-
-
-@dataclasses.dataclass
 class RegretGateParams:
-    """跨队列仲裁的后悔弃权门参数（档 A：VD 排序不动，R 做弃权）。
+    """滑窗尾重算后悔率追踪 + Stage 1 链形定价参数。
 
-    背景（mixexp/chain_shape_report.md §六）：tail-stress 实测账本证明，
-    Stage 0 已把垃圾流量吃干净（one_shot ≈ 冷尾巴全部写入量），但残余压力经
-    VD 路由到密度最低的队列（锚所在队）后被迫队内挑人，正反馈放大成整链重算
-    （warm 写入量被放大 2.4 倍）。本门给仲裁加实测反馈：
+    弃权裁决（k / r_min / early_priced）已随 VD 仲裁整体删除；本参数组只保留
+    数据面（滑窗后悔率 R_q）与定价面（PricedFallback）旋钮：
 
         R_q = 窗口 W 内 join 回队列 q 的淘汰内容 token ÷ 同窗从 q 削掉的 token
 
     削了没人回来读（冷尾巴）→ R≈0；削了锚（会话回来 miss）→ R 飙升 →
-    弃权跳队。正反馈在第一圈被打断，不再需要 floor/weight 调参。
+    Stage 1 按 S_q = clip(1 + beta * R_q, 1.0, scale_max) 单向放大该队锚罚。
 
     Attributes:
-        enabled: 默认 False——不装配时 queue_order/queue_victim 行为逐位不变。
-        window_s: 滑窗 W（秒）。对齐 VD 的政策口径：视野是政策、窗口只是统计，
-            所有队列共用，不按队拆。
-        k: 弃权阈值 = k × 全体已采样队列 R 的中位数。
-        r_min: 绝对下限：R_q < r_min 永不弃权（正常 regime 不触发的保险）。
-        min_evicted: 采样下限：窗口内削掉量不足的队列不参与弃权判定
-            （避免 0/0 的空队列永远赢得 min-R 兜底）。
+        enabled: 是否装配 RegretGate；关闭时 R_q 恒 None，S_q 恒 1。
+        window_s: 滑窗 W（秒），所有队列共用，不按队拆。
+        min_evicted: 采样下限：窗口内削掉量不足的队列 R_q 返回 None。
         retain_s: stamp 保留时长（秒），须覆盖最大的会话轮间隔，
             否则 join 不上、R 被低估。与 regret_ledger.DEFAULT_RETAIN_S 同值。
         max_stamps: stamp 容量上限（FIFO），内存护栏。
         context: content_key 的上下文 token 数，与 regret_ledger.CONTEXT_TOKENS
             同值——观测账本在场时以账本的为准（键同源才有 join），仅当账本缺席
             而本门单独启用时使用本值。
-
-    档 B（全弃权兑底的全局定价）：
-
-        priced_fallback: 全弃权后用「全树叶子按链形定价取最便宜」替代随机
-            fallback 与 min-R 跨队。定价 = lat + weight × (1 + β·R_队列) ×
-            max(0, 锚 − remain)，锚 = max(floor 先验, 最深重读深度)。
-        floor_tokens / weight / beta: 定价参数；β=0 退化为纯形状定价（与
-            chain_lru 同构），β>0 把实测后悔密度乘进锚罚（历史亏得多的队列
-            锚罚更重）。
+        floor_tokens / weight / beta: 定价参数；β=0 退化为纯形状定价，
+            β>0 把实测后悔密度乘进锚罚（历史亏得多的队列锚罚更重）。
     """
 
     enabled: bool = True
     window_s: float = 120.0
-    k: float = 1.2
-    r_min: float = 0.3
     min_evicted: int = 4096
     retain_s: float = 900.0
     max_stamps: int = 200_000
     context: int = 16
-    priced_fallback: bool = True
-    early_priced: bool = True
     floor_tokens: int = 8192
     floor_by_queue: Dict[str, int] = dataclasses.field(
         default_factory=lambda: {"struct": 0, "agentic": 8192, "chat": 8192}
     )
     weight: float = 0.02
-    alpha: float = 0.0
     beta: float = 1.0
-    scale_min: float = 1.0
     scale_max: float = 4.0
     tail_recompute_min: int = 2048
     time_scale_align: bool = True
@@ -431,10 +323,6 @@ class RegretGateParams:
     def __post_init__(self):
         if self.window_s <= 0:
             raise ValueError(f"regret_gate.window_s must be > 0, got {self.window_s}")
-        if self.k <= 0:
-            raise ValueError(f"regret_gate.k must be > 0, got {self.k}")
-        if not (0.0 <= self.r_min <= 1.0):
-            raise ValueError(f"regret_gate.r_min must be in [0, 1], got {self.r_min}")
         if self.min_evicted < 0:
             raise ValueError(
                 f"regret_gate.min_evicted must be >= 0, got {self.min_evicted}"
@@ -454,13 +342,11 @@ class RegretGateParams:
             )
         if self.weight < 0:
             raise ValueError(f"regret_gate.weight must be >= 0, got {self.weight}")
-        if self.alpha < 0:
-            raise ValueError(f"regret_gate.alpha must be >= 0, got {self.alpha}")
         if self.beta < 0:
             raise ValueError(f"regret_gate.beta must be >= 0, got {self.beta}")
-        if self.scale_min <= 0 or self.scale_min > self.scale_max:
+        if self.scale_max < 1.0:
             raise ValueError(
-                f"regret_gate.scale_min ({self.scale_min}) must satisfy 0 < scale_min <= scale_max ({self.scale_max})"
+                f"regret_gate.scale_max must be >= 1.0, got {self.scale_max}"
             )
         if self.tail_recompute_min < 0:
             raise ValueError(
@@ -498,77 +384,6 @@ class RegretGateParams:
 # 参与跨队列仲裁的三级队列。`random` 不在此列：它整行都是 one-shot，
 # 在 Stage 0 就被清掉，永远不会计入 VD 账本。
 VALUE_QUEUES = ("struct", "agentic", "chat")
-
-# 队内按复用概率排序的两个队列：两者用同一套公式与同一组旋钮（``ReuseParams``），
-# 只有 mu/sigma 随标签不同（chat T50≈118s、agentic T50≈6.1s）。
-REUSE_QUEUES = ("chat", "agentic")
-
-# VD 的决策视野（秒）：所有队列共享，VD 的量纲由它定义——未来一个视野窗口内
-# 每个驻留 token 预期换回的命中量。跨队列比较只在同一视野下成立，所以它是政策
-# 旋钮，不随队列变化。
-DEFAULT_VALUE_HORIZON_S = 120.0
-
-# VD 估计窗的平滑倍数 k：W_q = max(视野, k * T50_q)。W_q 只影响命中速率估计的
-# 方差，不改变比较尺度（投影回视野后速率估计与 k 无关）。
-DEFAULT_VALUE_SMOOTHING_K = 4.0
-
-# VD 分母的统计下限。0 = 不做下限，密度就是 H/max(occ, 0)。
-#
-# 为什么不再用 2048：它把「小队列」系统性地算成低价值。exp3 scan cell 实测
-# agentic 驻留中位 530 token、真实密度 3.2（每驻留 token 每窗换回 3.2 个命中
-# token），除掉 floor 后只剩 0.684，与 struct 的 0.68 打平/略低，于是每次都
-# 先削它；削完 occ 更小、分母恒被 floor 顶住 → 密度恒低 → 正反馈饿死
-# （0.57M token 淘汰换掉 0.45M 命中，命中率 96.9%→77.8%）。
-# 反事实：floor=1 时同一批 982 次决策有 66% 不再选 agentic。
-# 它不是保留量，取下限也没有「1 token 队列被当成高价值」的实际风险：
-# 空队列（occ=0）不进入 queue_order 的候选，densities() 对 0 分母返回 0。
-DEFAULT_VALUE_FLOOR_TOKENS = 0.0
-
-
-@dataclasses.dataclass
-class QueueValueParams:
-    """已兑现价值密度（VD）的参数。
-
-    跨队列仲裁只读 VD（``selector.queue_order`` 按 VD 升序，占用不参与排序），
-    没有权重、没有 cap / reservation / deadzone / chunk。
-
-    Attributes:
-        horizon_s: 跨队列共享的决策视野 horizon（秒）。VD 的量纲由它定义：未来 horizon 秒
-            内每个驻留 token 预期换回的命中量。
-        smoothing_k: 估计窗的平滑倍数 k，W_q = max(horizon, k * T50_q)。只影响速率
-            估计的方差，不改变跨队列比较的尺度。
-        floor_tokens: VD 分母的统计下限（token），不是保留量。
-        seed: 兜底随机抽样的种子（同 seed 可复现）。
-    """
-
-    horizon_s: float = DEFAULT_VALUE_HORIZON_S
-    smoothing_k: float = DEFAULT_VALUE_SMOOTHING_K
-    floor_tokens: float = DEFAULT_VALUE_FLOOR_TOKENS
-    seed: int = 0
-
-    def __post_init__(self):
-        if self.horizon_s <= 0:
-            raise ValueError(f"value.horizon_s must be > 0, got {self.horizon_s}")
-        if self.smoothing_k < 1.0:
-            raise ValueError(
-                "value.smoothing_k must be >= 1 (W_q < horizon would push the estimator "
-                f"into the under-sampled regime), got {self.smoothing_k}"
-            )
-        if self.floor_tokens < 0:
-            raise ValueError(
-                f"value.floor_tokens must be >= 0 (0 = 不做下限), "
-                f"got {self.floor_tokens}"
-            )
-        if not isinstance(self.seed, int) or isinstance(self.seed, bool):
-            raise ValueError(f"value.seed must be int, got {self.seed!r}")
-
-    @classmethod
-    def from_any(cls, value=None) -> "QueueValueParams":
-        return _coerce_params(cls, value, name="value")
-
-    def as_dict(self) -> dict:
-        return dataclasses.asdict(self)
-
 
 @lru_cache(maxsize=8)
 def _cached_lognorm_params(mu: float, sigma: float):
@@ -627,19 +442,6 @@ def reuse_interval_median(tag: HeterCacheNodeTag) -> Optional[float]:
     cfg = tag.reuse_config
     return None if cfg is None else math.exp(cfg[0])
 
-
-def estimation_window_s(queue: str, horizon_s: float, smoothing_k: float) -> float:
-    """VD 的估计窗 W_q = max(horizon, k * T50_q)，单位秒。
-
-    W_q 只用来平滑命中速率估计 ``r_q = H_q(W_q) / W_q``：窗口小于复用间隔
-    时，窗口里常常一次命中都没有，读数会在 0 与尖峰之间摆动。没有复用间隔
-    分布数据的队列（struct）直接回退 horizon，不给它拍一个无依据的常数。
-    """
-    tag = _QUEUE_TO_TAG.get(queue)
-    t50 = reuse_interval_median(tag) if tag is not None else None
-    if t50 is None:
-        return float(horizon_s)
-    return max(float(horizon_s), float(smoothing_k) * t50)
 
 # profile 的四列，顺序即打印顺序。
 # random 不参与跨队列仲裁：它整行都是 one-shot，在阶段 0 就被清掉。

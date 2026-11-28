@@ -1,4 +1,4 @@
-"""HeterCache 后端 RadixCache 实现：分带清理 + 基于 VD 的跨队列单节点淘汰与后悔率观测。"""
+"""HeterCache 后端 RadixCache 实现：Stage 0 分带清理 + Stage 1 链形定价单节点淘汰与后悔率观测。"""
 
 import logging
 import time
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class HeterCacheRadixCache(RadixCache):
-    """支持多队列分带、按已兑现价值密度淘汰的 RadixCache 实现。"""
+    """支持多队列分带、两阶段裁决淘汰的 RadixCache 实现。"""
 
     def __init__(self, params):
         super().__init__(params)
@@ -76,7 +76,7 @@ class HeterCacheRadixCache(RadixCache):
         if self._needs_capacity:
             available = self.token_to_kv_pool_allocator.available_size()
             capacity = float(self.token_to_kv_pool_allocator.size)
-            self.occupancy.update_pressure(available, capacity)
+            self.eviction_strategy.update_pressure(available, capacity)
 
         self._observe_occupancy(available, capacity)
 
@@ -101,43 +101,24 @@ class HeterCacheRadixCache(RadixCache):
         return EvictResult(num_tokens_evicted=num_evicted)
 
     def _observe_occupancy(self, available: float, capacity: float) -> None:
-        """时钟到期时做一次全树快照，同一份快照先校准账本、再渲染 profile。
+        """profile 时钟到期时做一次全树快照并渲染，与 regret 账本同拍输出。
 
-        编排留在驱动层：只有这里同时知道 allocator 水位、树与会话账本。
-        两个时钟分属两个协作者——校准（tracker）服务账本正确性，打印
-        （telemetry）服务观测；任一到期只遍历一次树。VD 的物化挂在校准分支里：
-        它必须在 occ 校准之后、用同一时刻的占用做分母。
+        编排留在驱动层：只有这里同时知道树与会话账本。观测快照一次遍历、
+        两家消费（渲染 + regret emit）。
 
         Args:
-            available: allocator 当前可用 token。
-            capacity: 池容量；0 表示没拿到，此时校准走常规窗口。
+            available: allocator 当前可用 token（保留参数位，供调用方统一签名）。
+            capacity: 池容量；0 表示没拿到。
         """
-        tracker, telemetry = self.occupancy, self.telemetry
-        strategy = self.eviction_strategy
-        want_render = telemetry.wants_profile()
-        want_reconcile = tracker.wants_reconcile(
-            available,
-            capacity,
-            normal_window_s=telemetry.PROFILE_INTERVAL,
-            has_capacity=capacity > 0,
-        )
-        if not (want_render or want_reconcile):
+        telemetry = self.telemetry
+        if not telemetry.wants_profile():
             return
 
         snapshot = self._per_queue_token_count()
-        if want_reconcile:
-            tracker.reconcile(snapshot, capacity)
-            # 先校准 occ 再物化 VD：分子（命中质量）与分母（驻留量）必须同刻。
-            strategy.realized.materialize()
-        if not want_render:
-            return
         telemetry.observe_profile(
             snapshot,
             self.session_registry.summary(),
-            share_policy=strategy.node_share,
-            reuse_policies=strategy.reuse_evicts,
-            sched_occ=tracker.snapshot(),
-            values=strategy.realized.densities(tracker.occ),
+            share_policy=self.eviction_strategy.node_share,
         )
         if self._regret is not None:
             # 与 profile 同拍输出：报告里的 join/tax 与占用读数同一时刻，

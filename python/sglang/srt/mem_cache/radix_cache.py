@@ -396,27 +396,19 @@ class RadixCache(BasePrefixCache):
             # 策略的时间源由缓存接管：节点时间戳（TreeNode 创建 / match / insert）
             # 由本类盖，策略只做差值判断。两边不同源就是拿假 now 减真时间戳。
             heter.use_clock(self._now)
-            # 账本归驱动层持有：驱逐循环与权重仲裁读的是同一份，
-            # 但仲裁只拿只读投影（occ），不持有 tracker。
-            self.occupancy = heter.occupancy
             self.telemetry = heter.telemetry
-            self.realized = heter.realized
             self._hit_recorder = heter.record_hit
 
             self._needs_capacity = True
             self.force_agentic = heter.force_agentic
             # 会话共享数记录
             self.node_share = heter.node_share
-            self._record_insert = heter.record_insert
         else:
-            self.occupancy = None
             self.telemetry = None
-            self.realized = None
             self._hit_recorder = None
             self._needs_capacity = False
             self.force_agentic = False
             self.node_share = None
-            self._record_insert = None
 
         self.share_on_split = (
             heter.node_share.on_inserted if heter is not None else None
@@ -492,12 +484,8 @@ class RadixCache(BasePrefixCache):
         registry = getattr(self, "session_registry", None)
         if registry is not None:
             registry.clear()
-        if self.occupancy is not None:
-            self.occupancy.reset()
         if self.telemetry is not None:
             self.telemetry.reset()
-        if self.realized is not None:
-            self.realized.reset()
         self.root_node = TreeNode(priority=-sys.maxsize)
         self._stamp(self.root_node)
         self.root_node.key = RadixKey(token_ids=array("q"), extra_key=None)
@@ -1161,9 +1149,6 @@ class RadixCache(BasePrefixCache):
                     cur._tlru_history_len = new_node._tlru_cached_prefix_len
                     cur = cur.parent
 
-            # 占用账本：只记新出现的 token,分裂路径不走这里（净变化为 0）。
-            if self._record_insert is not None:
-                self._record_insert(new_node)
             if (
                 not self.force_agentic
                 and node is not self.root_node

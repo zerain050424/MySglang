@@ -43,7 +43,6 @@ from sglang.srt.mem_cache.heter_cache.utils import (  # noqa: E402
 )
 
 # 按已兑现价值密度（VD）的跨队列淘汰：测试统一用默认时间常数与统计下限。
-VALUE_CFG = {"horizon_s": 120.0, "floor_tokens": 2048.0}
 
 FAILS = []
 
@@ -434,7 +433,7 @@ def test_queue_and_band_are_orthogonal():
     只有单轮负载的生成段才是一次性的。
     """
     print("[18] queue attribution vs eviction band must be orthogonal")
-    st = HeterCacheStrategy(value=VALUE_CFG)
+    st = HeterCacheStrategy()
     # one-shot 判定看「会话类型 + 跨会话共享数」，因此节点需要会话证据。
     reg = SessionRegistry()
     for sid, stype in (
@@ -541,7 +540,7 @@ def test_queue_occ_accounting_adds_up():
 def test_record_hit_uses_queue_name():
     """命中记账按队列归因到 HeterProfiler，且每请求只记一次。"""
     print("[20] record_hit: profile 按队列记账")
-    st = HeterCacheStrategy(value=VALUE_CFG)
+    st = HeterCacheStrategy()
     req = SimpleNamespace(rid="r1", session_id="apps_123", extra_key=None)
     node = _mk_node(32, 0, tag=HeterCacheNodeTag.QTRANS)
     st.record_hit(req, node, 500)
@@ -555,7 +554,7 @@ def test_record_hit_uses_queue_name():
 def test_record_evict_one_shot_scalar():
     """淘汰记账：队列一本账 + one-shot 一个标量（decode 带可推导）。"""
     print("[21] record_evict: 队列账本 + one-shot 标量")
-    st = HeterCacheStrategy(value=VALUE_CFG)
+    st = HeterCacheStrategy()
     resp = _mk_node(64, 32, tag=HeterCacheNodeTag.QAGENT)
     resp.is_decode = True
     st.record_evict(resp)
@@ -581,7 +580,7 @@ def test_multiturn_decode_is_not_one_shot():
     只有单轮负载的生成段（以及随机单轮）才是一次性内容。
     """
     print("[22] multi-turn decode stays in its queue")
-    strat = HeterCacheStrategy(value=VALUE_CFG)
+    strat = HeterCacheStrategy()
 
     def node(tt, dec):
         return SimpleNamespace(

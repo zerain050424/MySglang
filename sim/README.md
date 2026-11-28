@@ -183,7 +183,7 @@ print(upper.hit_rate)
 
 ### 保真校验与回归测试
 
-`sim/analysis/fidelity.py` 在压力事件序列上逐请求校验树拓扑不变量（`abs_start` 链、`key/value` 等长、`evictable_leaves` 双向一致性）、`QueueOccupancyTracker` 与全树快照在 `reconcile` 后零误差，以及同 seed 双次运行指纹完全一致。
+`sim/analysis/fidelity.py` 在压力事件序列上逐请求校验树拓扑不变量（`abs_start` 链、`key/value` 等长、`evictable_leaves` 双向一致性）、策略接线（`under_pressure` 翻转、RegretGate / PricedFallback 在场且 Stage 1 有定价裁决），以及同 seed 双次运行指纹完全一致。
 
 ```bash
 PYTHONPATH=$PWD:$PWD/python python -m pytest -q test/manual/test_sim_*.py

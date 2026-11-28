@@ -1,16 +1,20 @@
-"""跨队列仲裁的后悔弃权门：按滑窗后悔率 R_q = regret_sum / evicted_sum 过滤高后悔队列。"""
+"""滑窗尾重算后悔率追踪：R_q = regret_sum / evicted_sum，供 Stage 1 定价放大与观测。
+
+弃权裁决（abstain/cheapest/sampled）已随 VD 仲裁整体删除；本模块只保留
+数据面：stamp 登记、断点页 join、滑窗后悔率 R_q 与观测统计。
+"""
 
 from __future__ import annotations
 
 import time
 from collections import deque
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
-from sglang.srt.mem_cache.heter_cache.utils import RegretGateParams, median
+from sglang.srt.mem_cache.heter_cache.utils import RegretGateParams
 
 
 class RegretGate:
-    """每队列滑窗后悔密度 + 弃权裁决。排序键无状态，可重复调用。"""
+    """每队列滑窗后悔密度追踪。排序键无状态，可重复调用。"""
 
     def __init__(self, params: RegretGateParams) -> None:
         self.params = params
@@ -25,8 +29,6 @@ class RegretGate:
         self._rg_sum: Dict[str, int] = {}
         # ---- 观测 ----
         self.joins = 0
-        self.abstains: Dict[str, int] = {}
-        self.cheapest_pick = 0
         self._skips: Dict[str, int] = {}
 
     # ------------------------------------------------------------ 时钟/复位
@@ -40,8 +42,6 @@ class RegretGate:
         for table in (self._ev, self._rg, self._ev_sum, self._rg_sum):
             table.clear()
         self.joins = 0
-        self.abstains.clear()
-        self.cheapest_pick = 0
         self._skips.clear()
 
     # ------------------------------------------------------------ 写入侧
@@ -109,11 +109,6 @@ class RegretGate:
         self._skips[reason] = self._skips.get(reason, 0) + 1
 
     # ------------------------------------------------------------ 读侧
-    def sampled(self, queue: str) -> bool:
-        """窗口内削掉量是否达到样本下限。不足样本的队列不参与弃权判定。"""
-        self._prune(self._now())
-        return self._ev_sum.get(queue, 0) >= self.params.min_evicted
-
     def r(self, queue: str) -> Optional[float]:
         """R_q = 后悔 / 削掉；样本不足返回 None。"""
         self._prune(self._now())
@@ -122,38 +117,12 @@ class RegretGate:
             return None
         return self._rg_sum.get(queue, 0) / evicted
 
-    def abstain(self, queue: str, order: List[str]) -> bool:
-        """弃权判定：R_q >= r_min 且 R_q > k * 同侪中位数（排除自身）；无同侪采样时不弃权。"""
-        r_q = self.r(queue)
-        if r_q is None or r_q < self.params.r_min:
-            return False
-        peers = [self.r(q) for q in order if q != queue and self.sampled(q)]
-        if not peers:
-            return False
-        if r_q > self.params.k * median(peers):
-            self.abstains[queue] = self.abstains.get(queue, 0) + 1
-            return True
-        return False
-
-    def cheapest(self, order: List[str]) -> Optional[str]:
-        """全弃权时的跨队兜底：已采样队列里 R 最小者；无人采样返回 None。"""
-        sampled = [q for q in order if self.sampled(q)]
-        if not sampled:
-            return None
-        self.cheapest_pick += 1
-        return min(sampled, key=self.r)
-
     def stats(self) -> Dict[str, float]:
-        out: Dict[str, float] = {
-            "joins": self.joins,
-            "cheapest_pick": self.cheapest_pick,
-        }
+        out: Dict[str, float] = {"joins": self.joins}
         for queue in sorted(set(self._ev) | set(self._rg)):
             r_q = self.r(queue)
             if r_q is not None:
                 out[f"r_{queue}"] = round(r_q, 4)
-        for queue, count in self.abstains.items():
-            out[f"abstain_{queue}"] = count
         return out
 
     # ------------------------------------------------------------ 内部

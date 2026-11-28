@@ -80,28 +80,16 @@ def _lookup(root, node_id: int):
     return None
 
 
-def ledger_report(cache) -> Dict:
-    """比较增量占用账本与全树快照在 reconcile 前后的差异。"""
-    tracker = cache.occupancy
-    snapshot = cache._per_queue_token_count()
-    expected = {
-        q: float((snapshot.get(q) or {}).get("total", 0.0))
-        - float((snapshot.get(q) or {}).get("one_shot", 0.0))
-        for q in tracker.occ
-    }
-    before = {q: tracker.occ[q] - expected[q] for q in tracker.occ}
-
-    tracker.reconcile(snapshot, tracker.capacity)
-    after = {q: tracker.occ[q] - expected[q] for q in tracker.occ}
-
+def wiring_report(cache) -> Dict:
+    """两阶段流水线装配校验：承压标志、后悔率追踪与 Stage 1 定价器在场。"""
+    strategy = cache.eviction_strategy
+    gate = getattr(strategy, "regret_gate", None)
+    priced = getattr(strategy, "priced_fallback", None)
     return {
-        "drift_before_reconcile": before,
-        "drift_after_reconcile": after,
-        "exact_after_reconcile": all(abs(v) <= 1e-9 for v in after.values()),
-        "occ": tracker.snapshot(),
-        "snapshot_total": {
-            q: (snapshot.get(q) or {}).get("total", 0.0) for q in tracker.occ
-        },
+        "under_pressure": bool(getattr(strategy, "under_pressure", False)),
+        "regret_gate_present": gate is not None,
+        "priced_fallback_present": priced is not None,
+        "priced_picks": getattr(priced, "picks", 0),
     }
 
 
@@ -146,7 +134,7 @@ def stress_events(
 class FidelityReport:
     requests: int
     violations: List[str]
-    ledger: Dict
+    wiring: Dict
     fingerprint: str
     matched: bool
 
@@ -174,7 +162,7 @@ def run_fidelity(
         return problems, sim
 
     violations, sim = one_pass()
-    ledger = ledger_report(sim.cache) if not violations else {}
+    wiring = wiring_report(sim.cache) if not violations else {}
     fingerprint = SimResult(records=list(sim.records), summary={}).fingerprint()
 
     _, sim2 = one_pass()
@@ -185,7 +173,7 @@ def run_fidelity(
     return FidelityReport(
         requests=len(events),
         violations=violations,
-        ledger=ledger,
+        wiring=wiring,
         fingerprint=fingerprint,
         matched=matched,
     )
@@ -193,7 +181,7 @@ def run_fidelity(
 
 __all__ = [
     "check_tree",
-    "ledger_report",
+    "wiring_report",
     "stress_events",
     "run_fidelity",
     "FidelityReport",

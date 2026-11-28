@@ -8,33 +8,19 @@ import hashlib
 import json
 import logging
 import math
-import random
 import struct
 import time
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple, Union
-from sglang.srt.mem_cache.heter_cache.selector import queue_order as _queue_order
-from sglang.srt.mem_cache.heter_cache.selector import struct_tier
 from sglang.srt.mem_cache.heter_cache.utils import (
     node_num_tokens,
-    ONE_SHOT_IDLE_S,
-    REUSE_QUEUES,
-    ChainParams,
     RegretGateParams,
-    ReuseParams,
     SessionRegistry,
     SessionType,
     ShareParams,
-    QueueValueParams,
     HeterCacheNodeTag,
 )
-from sglang.srt.mem_cache.heter_cache.occupancy import QueueOccupancyTracker
-from sglang.srt.mem_cache.heter_cache.value import QueueValueTracker
 from sglang.srt.mem_cache.heter_cache.node_share import NodeShareLedger
-from sglang.srt.mem_cache.heter_cache.override import (
-    ChainEvict,
-    PricedFallback,
-    ReuseScoreEvict,
-)
+from sglang.srt.mem_cache.heter_cache.override import PricedFallback
 from sglang.srt.mem_cache.heter_cache.regret_gate import RegretGate
 from sglang.srt.mem_cache.heter_cache.bench_bridge import (
     CacheTelemetry,
@@ -50,6 +36,10 @@ logger = logging.getLogger(__name__)
 
 # 节点口径统一在 heter_cache.utils，避免策略/改写器/指标各算一套。
 _node_num_tokens = node_num_tokens
+
+# 承压判据：可用容量占池容量的比例低于它时，one-shot 豁免窗口收缩到
+# one_shot_idle_pressure_s，快速排空冲刷。
+_PRESSURE_AVAILABLE_RATIO = 0.05
 
 
 class EvictionStrategy(ABC):
@@ -632,96 +622,56 @@ class ChainLRUStrategy(EvictionStrategy):
 
 
 class HeterCacheStrategy(EvictionStrategy):
-    """HeterCache 多队列缓存淘汰策略：One-shot 分带清理 + VD 跨队列仲裁。"""
+    """HeterCache 多队列缓存淘汰策略：Stage 0 one-shot 分带 + Stage 1 全树链形定价。"""
 
     def __init__(
         self,
         *,
         force_agentic: bool = False,
         share: Union[ShareParams, dict, None] = None,
-        reuse: Union[ReuseParams, dict, None] = None,
-        value: Union[QueueValueParams, dict, None] = None,
-        chain: Union[ChainParams, dict, None] = None,
         regret_gate: Union[RegretGateParams, dict, None] = None,
         now: Optional[Callable[[], float]] = None,
     ):
         self._now = now if now is not None else time.monotonic
         self.share = ShareParams.from_any(share)
-        self.reuse = ReuseParams.from_any(reuse)
-        self.value = QueueValueParams.from_any(value)
-        self.chain = ChainParams.from_any(chain)
         self.force_agentic = bool(force_agentic)
 
-        self.occupancy = QueueOccupancyTracker()
-        self.realized = QueueValueTracker(
-            horizon_s=self.value.horizon_s,
-            smoothing_k=self.value.smoothing_k,
-            floor_tokens=self.value.floor_tokens,
-            now=self._now,
-        )
+        # 承压态：由缓存层 evict() 每轮经 update_pressure 刷新；
+        # 承压时 one-shot 豁免窗口收缩（见 is_one_shot）。
+        self.under_pressure = False
 
-        self._fallback_rng = random.Random(self.value.seed)
         self.profiler = HeterProfiler()
         self.telemetry = CacheTelemetry(self.profiler)
 
         self.session_registry = SessionRegistry.global_instance()
         self.node_share = NodeShareLedger(self.share.share_min)
-        self.reuse_evicts = (
-            {
-                q: ReuseScoreEvict(
-                    self.reuse, HeterCacheNodeTag.from_queue(q), self.node_tag
-                )
-                for q in REUSE_QUEUES
-            }
-            if self.reuse.enabled
-            else {}
-        )
         rg_params = RegretGateParams.from_any(regret_gate)
         self.regret_gate = RegretGate(rg_params) if rg_params.enabled else None
-        self.priced_fallback = (
-            PricedFallback(
-                rg_params,
-                self.regret_gate,
-                self.node_tag,
-                expired_of=self.session_expired,
-                realized=self.realized,
-                occupancy=self.occupancy,
-                share_of=self.node_share.share_of,
-                share_min=self.node_share.share_min,
-            )
-            if rg_params.priced_fallback
-            else None
-        )
-        self.chain_evicts = (
-            {
-                q: ChainEvict(
-                    self.chain,
-                    HeterCacheNodeTag.from_queue(q),
-                    tag_of=self.node_tag,
-                    expired_of=self.session_expired,
-                )
-                for q in REUSE_QUEUES
-            }
-            if self.chain.enabled
-            else {}
+        self.priced_fallback = PricedFallback(
+            rg_params,
+            self.regret_gate,
+            self.node_tag,
+            expired_of=self.session_expired,
+            share_of=self.node_share.share_of,
+            share_min=self.node_share.share_min,
         )
 
     def use_clock(self, now: Callable[[], float]) -> None:
         """同步缓存层单调时钟到所有子组件。"""
         self._now = now
-        self.occupancy.use_clock(now)
         self.telemetry.use_clock(now)
-        self.realized.use_clock(now)
         self.session_registry.use_clock(now)
-        for policy in self.reuse_evicts.values():
-            policy.use_clock(now)
-        for policy in self.chain_evicts.values():
-            policy.bind_registry(self.session_registry)
         if self.regret_gate is not None:
             self.regret_gate.use_clock(now)
-        if self.priced_fallback is not None:
-            self.priced_fallback.use_clock(now)
-            self.priced_fallback.bind_registry(self.session_registry)
+        self.priced_fallback.use_clock(now)
+        self.priced_fallback.bind_registry(self.session_registry)
+
+    def update_pressure(self, available: float, capacity: float) -> bool:
+        """根据最新 allocator 水位刷新承压状态（available / capacity < 5%）。"""
+        self.under_pressure = capacity > 0 and (
+            available / capacity < _PRESSURE_AVAILABLE_RATIO
+        )
+        return self.under_pressure
 
     def node_tag(self, node) -> HeterCacheNodeTag:
         """返回节点生效标签（含 force_agentic 归并）。"""
@@ -732,7 +682,7 @@ class HeterCacheStrategy(EvictionStrategy):
     def get_priority(self, node: TreeNode) -> Tuple[int, float, float]:
         raise NotImplementedError(
             "HeterCacheStrategy has no single-node ordering; "
-            "use queue_weight arbitration (heter_cache.selector.pick_victim) instead"
+            "use two-stage arbitration (heter_cache.selector.pick_victim) instead"
         )
 
     def _is_struct_aged(self, node) -> bool:
@@ -784,7 +734,7 @@ class HeterCacheStrategy(EvictionStrategy):
             return False
         idle_s = (
             self.share.one_shot_idle_pressure_s
-            if self.occupancy.under_pressure
+            if self.under_pressure
             else self.share.one_shot_idle_s
         )
         anchor = max(st.last_active, getattr(node, "last_access_time", 0.0))
@@ -801,25 +751,19 @@ class HeterCacheStrategy(EvictionStrategy):
     # ---- 命中/淘汰记账 ----
 
     def record_hit(self, req, node, hit_tokens: int, by_queue: dict) -> None:
-        """记录一次命中；按 rid 去重后累加各队列已兑现命中量。"""
-        first = self.telemetry.on_hit(
+        """记录一次命中（按 rid 去重在 telemetry 内完成）。"""
+        self.telemetry.on_hit(
             tag=self.node_tag(node),
             hit_tokens=hit_tokens,
             req_id=getattr(req, "rid", None),
         )
-        if not first:
-            return
-        for queue, tokens in by_queue.items():
-            self.realized.on_hit(queue, tokens)
 
     def record_evict(self, node) -> None:
-        """记录节点淘汰并扣减可调度队列占用（one-shot 节点不扣占用账本）。"""
+        """记录节点淘汰；老化节点的共享账本扣减与遥测事件。"""
         tokens = _node_num_tokens(node)
         tag = self.node_tag(node)
         one_shot = self.is_one_shot(node)
-        if not one_shot:
-            self.occupancy.evict(tag.queue_name, tokens)
-        elif self.is_aged(node):
+        if one_shot and self.is_aged(node):
             self.node_share.on_aged_evict(tokens)
         self.telemetry.on_evict(
             node_id=id(node), tag=tag, tokens=tokens, one_shot=one_shot
@@ -828,47 +772,6 @@ class HeterCacheStrategy(EvictionStrategy):
     def record_victim_source(self, source: str, tokens: float) -> None:
         """记录淘汰决策来源。"""
         self.telemetry.on_victim_source(source, tokens)
-
-    def record_insert(self, node) -> None:
-        """新节点挂载时增量计入队列占用（分裂不触发）。"""
-        if self.is_one_shot(node):
-            return
-        self.occupancy.insert(self.node_tag(node).queue_name, _node_num_tokens(node))
-
-    # ---- 跨队列仲裁（VD） ----
-
-    def queue_order(self) -> list:
-        """按 VD 升序返回队列；密度越低越先削。"""
-        occ = self.occupancy.occ
-        return _queue_order(occ, self.realized.densities(occ))
-
-    def queue_victim(self, queue: str, leaves):
-        """在指定队列内挑一个淘汰节点；无合适候选返回 None。"""
-        target = HeterCacheNodeTag.from_queue(queue)
-        if target is None:
-            return None
-        pool = [n for n in leaves if self.node_tag(n) is target]
-        if not pool:
-            return None
-        if queue == "struct":
-            share_of = self.node_share.share_of
-            share_min = self.node_share.share_min
-            return min(pool, key=lambda n: struct_tier(n, share_of, share_min))
-        policy = self.chain_evicts.get(queue) or self.reuse_evicts.get(queue)
-        if policy is None:
-            return None
-        return policy.pick(pool, self.session_registry)
-
-    def fallback(self, leaves):
-        """兜底选点：优先走全局软定价器，未装配时均匀随机淘汰。"""
-        if self.priced_fallback is not None:
-            victim = self.priced_fallback.pick(leaves, self.session_registry)
-            if victim is not None:
-                return victim
-        pool = sorted(leaves, key=lambda n: n.id)
-        if not pool:
-            return None
-        return self._fallback_rng.choice(pool)
 
 
 # ---------------------------------------------------------------------------

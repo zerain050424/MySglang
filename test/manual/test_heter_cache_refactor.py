@@ -72,8 +72,6 @@ def _bootstrap():
     sys.modules["sglang.srt.mem_cache.registry"] = reg
 
     utils = _load("sglang.srt.mem_cache.heter_cache.utils", f"{_HC}/utils.py")
-    _load("sglang.srt.mem_cache.heter_cache.occupancy", f"{_HC}/occupancy.py")
-    _load("sglang.srt.mem_cache.heter_cache.value", f"{_HC}/value.py")
     selector = _load("sglang.srt.mem_cache.heter_cache.selector", f"{_HC}/selector.py")
     _load("sglang.srt.mem_cache.heter_cache.bench_bridge", f"{_HC}/bench_bridge.py")
     _load("sglang.srt.mem_cache.heter_cache.node_share", f"{_HC}/node_share.py")
@@ -144,7 +142,7 @@ class TestHeterCacheRefactor(unittest.TestCase):
     def test_regret_gate_window_and_abstain(self):
         clock = [0.0]
         params = utils.RegretGateParams(
-            enabled=True, window_s=10.0, k=1.0, r_min=0.3, min_evicted=100, retain_s=20.0
+            enabled=True, window_s=10.0, min_evicted=100, retain_s=20.0
         )
         gate = regret_gate.RegretGate(params)
         gate.use_clock(lambda: clock[0])
@@ -156,8 +154,6 @@ class TestHeterCacheRefactor(unittest.TestCase):
         gate.on_request(key=101)
         self.assertAlmostEqual(gate.r("chat"), 1.0)
         self.assertAlmostEqual(gate.r("struct"), 0.0)
-        self.assertTrue(gate.abstain("chat", ["chat", "struct"]))
-        self.assertFalse(gate.abstain("struct", ["chat", "struct"]))
 
         clock[0] = 15.0  # 超过 window_s=10
         self.assertIsNone(gate.r("chat"))

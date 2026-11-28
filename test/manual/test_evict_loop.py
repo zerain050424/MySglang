@@ -2,14 +2,16 @@
 
 用 stub 顶替 `radix_cache` / `base_prefix_cache` / `registry` 这三个会拉起
 torch 的依赖，只加载 `heter_cache/radix_cache.py` 本体，再挂一棵假树。
-钉住四件事：
+钉住五件事：
 
-1. **没有 one-shot 叶子时不会崩**：配额仲裁或随机兜底必须给出候选
+1. **没有 one-shot 叶子时不会崩**：Stage 1 定价必须给出候选
    （历史 bug：`victim` 初始化在循环外 + 基础候选被注释掉 → `_evict_one(None)`）。
 2. **候选不跨轮复用**：每轮重新计算，已删除的节点不会被二次删除
    （历史 bug：复用上一轮 victim → 二次 `free_segment` + `_delete_leaf` 断言失败）。
-3. **one-shot 永远先走**：`one_shot_key` 口径（结束偏移最深者先）。
-4. **共享保护段只在受保护的 struct 叶子上改写候选**，并把来源记成 `qstruct`。
+3. **one-shot 永远先走**：Stage 0 硬优先于 Stage 1 定价。
+4. **Stage 1 定价键生效**：同形状候选按 (eff_lat, -remain, id) 取最便宜。
+5. **under_pressure 闭环**：evict() 把 allocator 水位推进策略，
+   TRANS 豁免窗口从 20s 收缩到 3s。
 
     python test/manual/test_evict_loop.py
 """
@@ -134,18 +136,19 @@ class FakeNode:
 
 
 class FakeAllocator:
-    """容量恒为「已满 20% 空闲」的假分配器：配额需要 size/available_size。"""
+    """容量恒为 1000 的假分配器：update_pressure 需要 size/available_size。"""
 
     size = 1000
 
-    def __init__(self):
+    def __init__(self, available=800):
         self.freed = []
+        self._available = available
 
     def free_segment(self, value, *, start_pos=0):
         self.freed.append((tuple(value), start_pos))
 
     def available_size(self):
-        return 800
+        return self._available
 
 
 class FakeEvents:
@@ -163,29 +166,25 @@ class FakeRadixKey:
         return self._node.ckey
 
 
-def make_cache(cache_cls, strategy, nodes):
+def make_cache(cache_cls, strategy, nodes, available=800):
     cache = cache_cls.__new__(cache_cls)
     cache.disable = False
     cache.eviction_strategy = strategy
     cache.session_registry = strategy.session_registry
     cache.node_share = strategy.node_share
-    # evict() 依赖这三个由 __init__ 派生的字段；假缓存需要手工接上
-    # 批次 C 之后账本与遥测归驱动层持有：假缓存要把引用接上
-    cache.occupancy = strategy.occupancy
+    # evict() 依赖这两个由 __init__ 派生的字段；假缓存需要手工接上
     cache.telemetry = strategy.telemetry
-    # 配额仲裁恒需容量；观测编排归驱动层，本测试不采样占用
     cache._needs_capacity = True
     cache.page_size = 1
     cache.evictable_size_ = 0
     cache._hit_recorder = None
-    cache._record_insert = None
     cache.force_agentic = False
     # 后悔率账本归驱动层持有（__init__ 装配）；假缓存不启用，
     # 但字段必须在，否则 evict() 里的 stamp 钩子会 AttributeError。
     cache._regret = None
     cache._regret_source = "unknown"
     cache._now = time.monotonic
-    cache.token_to_kv_pool_allocator = FakeAllocator()
+    cache.token_to_kv_pool_allocator = FakeAllocator(available=available)
     cache.kv_events = FakeEvents()
     cache.deleted = []
     cache.metrics = []
@@ -199,11 +198,6 @@ def make_cache(cache_cls, strategy, nodes):
         cache.evictable_leaves.add(n)
         # _delete_leaf 会用 node.key.child_key(page_size)；假树里用轻量替身
         n.key = FakeRadixKey(n)
-    # 真实缓存在建节点时会调 record_insert；假缓存手工补这一步，
-    # 否则 _occ 恒 0，配额排名永远为空。
-    for n in nodes:
-        if not strategy.is_one_shot(n):
-            strategy.record_insert(n)
     return cache
 
 
@@ -221,15 +215,6 @@ def _update_eviction_metrics(self, num_evicted, start_time):
     self.metrics.append(num_evicted)
 
 
-def _per_queue_token_count(self):
-    """假树没法遍历：直接回显账本，让 reconcile 成为幂等操作。
-
-    否则驱动层新增的观测编排会用空快照把测试种下的 _occ 清零，
-    配额排名随之变空、只能走兜底。
-    """
-    return {q: {"total": v, "one_shot": 0.0} for q, v in self.occupancy.occ.items()}
-
-
 # --------------------------------------------------------------------------
 # 用例
 # --------------------------------------------------------------------------
@@ -238,10 +223,8 @@ def _per_queue_token_count(self):
 def _bootstrap():
     _install_stubs()
     _load("sglang.srt.mem_cache.heter_cache.utils", f"{_HC}/utils.py")
-    _load("sglang.srt.mem_cache.heter_cache.occupancy", f"{_HC}/occupancy.py")
-    # evict_policy 现在直接依赖 selector 与 bench_bridge（观测装配）：
+    # evict_policy 直接依赖 selector 与 bench_bridge（观测装配）：
     # 这两者必须先于它装载，否则包路径被 stub 掉后无法按名解析。
-    _load("sglang.srt.mem_cache.heter_cache.value", f"{_HC}/value.py")
     _load("sglang.srt.mem_cache.heter_cache.selector", f"{_HC}/selector.py")
     _load("sglang.srt.mem_cache.heter_cache.bench_bridge", f"{_HC}/bench_bridge.py")
     _load("sglang.srt.mem_cache.heter_cache.node_share", f"{_HC}/node_share.py")
@@ -252,7 +235,6 @@ def _bootstrap():
     cls = shc.HeterCacheRadixCache
     cls._delete_leaf = _delete_leaf
     cls.update_eviction_metrics = _update_eviction_metrics
-    cls._per_queue_token_count = _per_queue_token_count
     return ep, shc, sys.modules["sglang.srt.mem_cache.base_prefix_cache"]
 
 
@@ -274,7 +256,7 @@ def _seed_share(st, node, n):
 
 def test_no_one_shot_leaves_does_not_crash(ep, shc, base):
     """历史 P0：没有 one-shot 叶子时 victim 曾是 None / 陈旧节点。"""
-    print("[1] no one-shot leaves: VD path still yields a victim")
+    print("[1] no one-shot leaves: Stage 1 priced path still yields a victim")
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
     st = _strategy(ep, {"a1": hu.SessionType.AGENTIC})
     nodes = [
@@ -292,9 +274,8 @@ def test_no_one_shot_leaves_does_not_crash(ep, shc, base):
     check(len(cache.deleted) == 3, f"all leaves evicted, got {len(cache.deleted)}")
     check(result.num_tokens_evicted == 96,
           f"released tokens, got {result.num_tokens_evicted}")
-    srcs = {k: v for k, v in st.profiler._victim_sources.items() if k.startswith(("value:", "priced:"))}
-    check(srcs.get("priced:agentic", 0) + srcs.get("value:agentic", 0) + srcs.get("value:fallback", 0) == 96,
-          f"all 96 tokens must come from Stage 1, got {st.profiler._victim_sources}")
+    check(st.profiler._victim_sources.get("priced:agentic", 0) == 96,
+          f"all 96 tokens must come from Stage 1 priced, got {st.profiler._victim_sources}")
     check(not st.profiler._victim_sources.get("one_shot"),
           "no one-shot band should have been used")
 
@@ -356,9 +337,9 @@ def test_one_shot_band_first(ep, shc, base):
           f"source must be 'one_shot', got {st.profiler._victim_sources}")
 
 
-def test_share_rewrites_struct_candidate(ep, shc, base):
-    """只有受保护的 struct 叶子时，VD 仲裁点名 struct 队，队内按段内 LRU 挑最久未访问的那片。"""
-    print("[4] struct queue: VD arbitration names it, struct_tier picks the LRU-oldest")
+def test_stage1_priced_picks_cheapest(ep, shc, base):
+    """只有受保护的 struct 叶子时，Stage 1 按 (eff_lat, -remain, id) 挑最便宜的那片。"""
+    print("[4] Stage 1 priced: LRU-oldest protected struct leaf goes first")
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
     st = _strategy(ep, {"s1": hu.SessionType.STRUCT})
     thr = st.node_share.share_min
@@ -371,15 +352,11 @@ def test_share_rewrites_struct_candidate(ep, shc, base):
 
     cache.evict(base.EvictParams(num_tokens=16))
 
-    check(cache.deleted == [old], f"LRU-oldest must be picked, got {cache.deleted}")
+    check(cache.deleted == [old], f"cheapest (LRU-oldest) must be picked, got {cache.deleted}")
     check(
-        st.profiler._victim_sources.get("priced:struct", 0)
-        + st.profiler._victim_sources.get("value:struct", 0)
-        == 16,
-        f"source must be the struct queue, got {st.profiler._victim_sources}",
+        st.profiler._victim_sources.get("priced:struct", 0) == 16,
+        f"source must be priced:struct, got {st.profiler._victim_sources}",
     )
-    # struct 队的选点由 struct_tier 直接完成（share 分级 + 段内 LRU）；
-    # 共享数账本只是账本 + 生命周期观测器，不参与选点。
 
 
 def test_empty_tree_is_noop(ep, shc, base):
@@ -399,7 +376,7 @@ def test_aged_struct_prefix_not_cascaded(ep, shc, base):
     级联删除已整体移除（见 ``HeterCacheRadixCache._evict_one``）：一次淘汰只释放
     一个节点，释放量可归因，且不会借 one-shot 的名义清掉别的队列的祖先。
     """
-    print("[6] aged struct prefix is swept by the one-shot cascade")
+    print("[6] aged struct prefix survives; kids are evicted one per round")
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
     st = _strategy(ep, {"s1": hu.SessionType.STRUCT}, ageing_ttl_s={"struct": 120})
     now = time.monotonic()
@@ -437,15 +414,39 @@ def test_aged_struct_prefix_not_cascaded(ep, shc, base):
           f"children={list(prefix.children)}, deleted={cache.deleted}")
 
 
+def test_under_pressure_shrinks_one_shot_idle(ep, shc, base):
+    """承压闭环：evict() 刷新 under_pressure，TRANS 豁免窗口从 20s 收缩到 3s。"""
+    print("[7] under_pressure shrinks the TRANS idle exemption window")
+    hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
+    st = _strategy(ep, {"t1": hu.SessionType.TRANS})
+    now = time.monotonic()
+    node = FakeNode("t1", hu.HeterCacheNodeTag.QTRANS, tokens=16,
+                    last_access=now - 5.0)
+    check(st.under_pressure is False, "precondition: not under pressure")
+    check(st.is_one_shot(node) is False, "常态 5s < 20s 豁免期内不进 one_shot")
+
+    # available / capacity = 10 / 1000 = 1% < 5% → 承压
+    cache = make_cache(shc.HeterCacheRadixCache, st, [node], available=10)
+    cache.evict(base.EvictParams(num_tokens=16))
+
+    check(st.under_pressure is True,
+          "evict() 应把 allocator 水位推进 strategy.under_pressure")
+    check(cache.deleted == [node],
+          f"承压态 5s >= 3s，TRANS 立即进 one_shot 被清, got {cache.deleted}")
+    check(st.profiler._victim_sources.get("one_shot") == 16,
+          f"source must be 'one_shot', got {st.profiler._victim_sources}")
+
+
 def main():
     ep, shc, base = _bootstrap()
     tests = [
         test_no_one_shot_leaves_does_not_crash,
         test_victim_not_reused_across_rounds,
         test_one_shot_band_first,
-        test_share_rewrites_struct_candidate,
+        test_stage1_priced_picks_cheapest,
         test_empty_tree_is_noop,
         test_aged_struct_prefix_not_cascaded,
+        test_under_pressure_shrinks_one_shot_idle,
     ]
     for t in tests:
         try:

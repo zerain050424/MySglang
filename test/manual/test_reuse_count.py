@@ -110,16 +110,16 @@ _stub_module("sglang.srt.mem_cache.events", KVCacheEventRecorder=object)
 hu = _load(
     "sglang.srt.mem_cache.heter_cache.utils", os.path.join(_HC_DIR, "utils.py")
 )
-_load(
-    "sglang.srt.mem_cache.heter_cache.occupancy", os.path.join(_HC_DIR, "occupancy.py")
-)
-_load("sglang.srt.mem_cache.heter_cache.value", os.path.join(_HC_DIR, "value.py"))
 _load("sglang.srt.mem_cache.heter_cache.selector", os.path.join(_HC_DIR, "selector.py"))
 _load(
     "sglang.srt.mem_cache.heter_cache.node_share", os.path.join(_HC_DIR, "node_share.py")
 )
 _load(
     "sglang.srt.mem_cache.heter_cache.override", os.path.join(_HC_DIR, "override.py")
+)
+_load(
+    "sglang.srt.mem_cache.heter_cache.regret_gate",
+    os.path.join(_HC_DIR, "regret_gate.py"),
 )
 _load(
     "sglang.srt.mem_cache.heter_cache.bench_bridge",
@@ -159,6 +159,8 @@ def _make_cache(now=1000.0):
     cache.disable = False
     cache._heter = None            # 关掉标签重写与跨会话记账，只测计数
     cache._hit_recorder = None
+    cache._s3_fifo = None          # S3-FIFO 钩子缺席 = 走普通 LRU 路径
+    cache._tlru_bookkeeping = False
     cache.force_agentic = False
     cache.share_on_hit = None
     cache.share_on_split = None

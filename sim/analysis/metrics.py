@@ -183,9 +183,6 @@ class SimResult:
         if s["queue_hit"]:
             hit = ", ".join(f"{k}={v:.0f}" for k, v in sorted(s["queue_hit"].items()))
             lines.append(f"  hit/queue     : {hit}")
-        if s["sched_occ"]:
-            occ = ", ".join(f"{k}={v:.0f}" for k, v in sorted(s["sched_occ"].items()))
-            lines.append(f"  sched_occ     : {occ}")
         emit = s.get("emit")
         if emit:
             lines.append(
@@ -214,10 +211,9 @@ def summarize(
     final_used: int,
     sessions: int,
     profiler,
-    occupancy,
     cost_model: str = "uniform",
 ) -> Dict:
-    """汇总请求侧命中与策略内部 profiler/occupancy 读数（跳过请求不计入分母）。"""
+    """汇总请求侧命中与策略内部 profiler 读数（跳过请求不计入分母）。"""
     served = [record for record in records if not record.skipped]
     skipped = [record for record in records if record.skipped]
 
@@ -266,7 +262,6 @@ def summarize(
         "victim_sources": dict(getattr(profiler, "_victim_sources", {})),
         "queue_hit": dict(getattr(profiler, "_total_hit_tokens", {})),
         "queue_evicted": dict(getattr(profiler, "_total_evicted_tokens", {})),
-        "sched_occ": dict(occupancy.snapshot()) if occupancy is not None else {},
         "evicted_one_shot": getattr(profiler, "_total_evicted_one_shot", 0.0),
     }
 

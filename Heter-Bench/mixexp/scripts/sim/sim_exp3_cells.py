@@ -53,13 +53,10 @@ def _pct(xs: list[float], p: float) -> float:
 
 
 def _rg_cfg(args) -> dict:
-    """后悔门 + PricedFallback 配置（口径与 best_configs.md 档 A/B 一致）。"""
+    """后悔率追踪 + PricedFallback 配置（口径与 best_configs.md 档 B 一致）。"""
     return {
         "enabled": True,
-        "k": args.rg_k,
-        "r_min": args.rg_rmin,
         "window_s": 120.0,
-        "priced_fallback": True,
         "floor_tokens": args.floor,
         "weight": args.weight,
         "beta": args.pf_beta,

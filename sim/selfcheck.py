@@ -12,9 +12,6 @@ from sim.core import bootstrap
 from sim.core.allocator import TokenAllocator, tree_tokens
 from sim.core.clock import VirtualClock
 
-VALUE = {"horizon_s": 120.0, "floor_tokens": 0.0}
-
-
 class _CheckReq:
     """自检用最小请求，满足 match_prefix 读取的四个属性。"""
 
@@ -25,13 +22,13 @@ class _CheckReq:
         self.tool_call = None
 
 
-def _build_cache(sym, capacity: int = 1200, now=None):
+def _build_cache(sym, capacity: int = 1200, now=None, config=None):
     alloc = TokenAllocator(capacity)
     cache = sym["HeterCacheRadixCache"].create_simulated(
         mock_allocator=alloc,
         page_size=1,
         eviction_policy="heter_cache",
-        eviction_policy_config={"value": dict(VALUE)},
+        eviction_policy_config=config,
         now=now,
     )
     return cache, alloc
@@ -69,7 +66,6 @@ def _check_import(sym) -> List[str]:
         "CacheInitParams",
         "HeterCacheRadixCache",
         "HeterCacheStrategy",
-        "QueueOccupancyTracker",
         "SessionRegistry",
         "VALUE_QUEUES",
     )
@@ -142,15 +138,19 @@ def _check_smoke_loop(sym) -> List[str]:
         if not balanced:
             fails.append(f"{rid}: 池账不平 used={alloc.used} tree={tree_tokens(cache)}")
 
-    profiler = cache.eviction_strategy.profiler
+    strategy = cache.eviction_strategy
+    profiler = strategy.profiler
     sources = dict(profiler._victim_sources)
     print(f"    hit/queue : {dict(profiler._total_hit_tokens)}")
     print(f"    victim src: {sources}")
-    print(f"    sched occ : {cache.occupancy.snapshot()} cap={cache.occupancy.capacity}")
+    print(
+        f"    wiring    : priced={strategy.priced_fallback is not None} "
+        f"gate={strategy.regret_gate is not None} pressure={strategy.under_pressure}"
+    )
     if not sources:
         fails.append("没有产生任何 victim 来源记录")
-    if cache.occupancy.capacity <= 0:
-        fails.append("账本 capacity 仍为 0（reconcile 未执行）")
+    if strategy.priced_fallback is None:
+        fails.append("Stage 1 定价器未装配")
     return fails
 
 
@@ -160,7 +160,12 @@ def _check_virtual_clock(sym) -> List[str]:
     Tag = sym["HeterCacheNodeTag"]
 
     clock = VirtualClock(0.0)
-    cache, _ = _build_cache(sym, capacity=4096, now=clock)
+    # chat TTL 边界检查的是 queue_ttl 口径，显式声明而非依赖策略默认
+    # （生产默认 session_life 下 is_aged 不看队列 TTL）。
+    cache, _ = _build_cache(
+        sym, capacity=4096, now=clock,
+        config={"share": {"ageing_mode": "queue_ttl"}},
+    )
     leaf = _insert_only(sym, cache, list(range(0, 64)), "ShareGPT-a")
     stamps = (leaf.last_access_time, leaf.creation_time)
     ok = stamps == (0.0, 0.0)
@@ -207,23 +212,18 @@ def _check_virtual_clock(sym) -> List[str]:
 
     clock = VirtualClock(0.0)
     cache, _ = _build_cache(sym, capacity=1024, now=clock)
-    tracker = cache.eviction_strategy.occupancy
-    telemetry = cache.eviction_strategy.telemetry
-    tracker.reconcile({}, 1024.0)
-    clock.advance_to(2.9)
-    early = tracker.wants_reconcile(
-        0.0, 1024.0, normal_window_s=telemetry.PROFILE_INTERVAL, has_capacity=True
-    )
-    clock.advance_to(3.0)
-    due = tracker.wants_reconcile(
-        0.0, 1024.0, normal_window_s=telemetry.PROFILE_INTERVAL, has_capacity=True
-    )
+    strategy = cache.eviction_strategy
+    telemetry = strategy.telemetry
+    strategy.update_pressure(1023.0, 1024.0)
+    relaxed = strategy.under_pressure
+    strategy.update_pressure(10.0, 1024.0)
+    pressed = strategy.under_pressure
     clock.advance_to(30.0)
     prof = telemetry.wants_profile()
-    if early or not due or not prof:
-        fails.append(f"虚拟窗口判定错：early={early} due={due} prof={prof}")
+    if relaxed or not pressed or not prof:
+        fails.append(f"承压/profile 时钟判定错：relaxed={relaxed} pressed={pressed} prof={prof}")
     else:
-        print(f"    clock ok  : chat_ttl={chat_ttl}s one_shot_idle={idle_s}s pressure=3.0s profile=30.0s")
+        print(f"    clock ok  : chat_ttl={chat_ttl}s one_shot_idle={idle_s}s pressure=5% profile=30.0s")
     return fails
 
 

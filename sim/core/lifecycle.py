@@ -456,7 +456,6 @@ class RequestLifecycle:
             final_used=self.alloc.used,
             sessions=len({record.session_id for record in served}),
             profiler=getattr(strategy, "profiler", None),
-            occupancy=getattr(self.cache, "occupancy", None),
             cost_model=str(self.cost_model),
         )
         summary["self_evictions"] = self.self_evictions

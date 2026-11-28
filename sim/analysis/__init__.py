@@ -1,7 +1,7 @@
 """仿真代价模型、指标统计、OPT use map 与保真校验工具。"""
 
 from sim.analysis.cost import CostModel
-from sim.analysis.fidelity import FidelityReport, check_tree, ledger_report, run_fidelity, stress_events
+from sim.analysis.fidelity import FidelityReport, check_tree, run_fidelity, stress_events, wiring_report
 from sim.analysis.metrics import RequestRecord, SimResult, summarize
 from sim.analysis.opt_map import (
     build_use_map,
@@ -17,8 +17,8 @@ __all__ = [
     "SimResult",
     "build_use_map",
     "check_tree",
-    "ledger_report",
     "run_fidelity",
+    "wiring_report",
     "stress_events",
     "summarize",
     "use_map_from_run",

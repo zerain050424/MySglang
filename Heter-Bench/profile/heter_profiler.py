@@ -2,7 +2,7 @@
 #
 # 定位：HeterCacheStrategy 的「记账 + 渲染」从策略类中剥离出的独立观测对象
 #   1. 独占四本累计账：total_hit / total_evicted / total_evicted_one_shot /
-#      victim_sources（键为裁决来源：one_shot 带 / value:<queue> / value:fallback）；
+#      victim_sources（键为裁决来源：one_shot 带 / priced:<queue> / fallback）；
 #   2. summary() 渲染 [HeterCache profile] 文本 —— 与旧 profile_summary
 #      逐字节等价（验收基线：diff == 0）；
 #   3. 输出口仅走 HeterLogger（heterlog 双写），本类不持文件句柄。
@@ -33,7 +33,7 @@ class HeterProfiler:
     与 strategy 的契约：
       record_hit / record_evict / record_victim_source —— 三个记账收口由
       策略调用，本类只做累加，不做任何判定；
-      summary(queue_occ, session_summary, share_policy, values) —— 纯渲染，
+      summary(queue_occ, session_summary, share_policy) —— 纯渲染，
       参数为只读引用。
     """
 
@@ -42,7 +42,7 @@ class HeterProfiler:
         self._total_hit_tokens = {}
         self._total_evicted_tokens = {}
         self._total_evicted_one_shot = 0.0
-        # 淘汰来源记账：one_shot 带 / 配额点名队列 / 随机兜底，
+        # 淘汰来源记账：one_shot 带 / priced 定价 / min(id) 兜底，
         # 供 profile 打印本次淘汰由哪个队列的策略决定。
         self._victim_sources = {}
         # profile 渲染走 heterlog 的 info 通道（级别门槛在 heterlog）
@@ -67,8 +67,8 @@ class HeterProfiler:
             self._total_evicted_one_shot += tokens
 
     def record_victim_source(self, source, tokens):
-        """记录本次淘汰由谁决定（one_shot 硬优先带 / 配额点名队列 /
-        插件的 queue 名）。只做观测，不参与仲裁。"""
+        """记录本次淘汰由谁决定（one_shot 硬优先带 / priced 定价队列）。
+        只做观测，不参与仲裁。"""
         self._victim_sources[source] = (
             self._victim_sources.get(source, 0.0) + tokens
         )
@@ -85,10 +85,7 @@ class HeterProfiler:
     def summary(self,
                 queue_occ,
                 session_summary=None,
-                share_policy=None,
-                reuse_policies=None,
-                sched_occ=None,
-                values=None) -> str:
+                share_policy=None) -> str:
         """返回各队列的 profile 摘要。
 
         字段含义：
@@ -96,21 +93,12 @@ class HeterProfiler:
           occ           : 该队列的全部驻留 token（含 response 段）；
                           `occ(-N)` 后缀 = 其中 one-shot 部分（random 整行、
                           struct 的 response 段）
-          sched / vd    : sched 是账本口径的可调度占用（排除 one-shot，含
-                          locked）；vd 是该队列的价值密度——未来 horizon 内的预期
-                          命中 / 驻留量（各队列用自己的估计窗估速率再投影回
-                          共享视野 horizon，故三列同量纲），淘汰顺序是按
-                          vd 升序（占用不参与排序）；vd 相同时按 sched 降序。
 
         Σocc == schedulable + Σone_shot。
         多轮负载的 one_shot 恒为 0，不打印后缀；random 整行 one-shot。
         """
         from sglang.srt.mem_cache.heter_cache.utils import QUEUE_NAMES
-        weighted = sched_occ is not None
-        header = "  queue              hit     evicted             occ"
-        if weighted:
-            header += "        sched       vd"
-        lines = [header]
+        lines = ["  queue              hit     evicted             occ"]
         pool = 0
         schedulable = 0
         for q in QUEUE_NAMES:
@@ -125,15 +113,6 @@ class HeterProfiler:
             if c["one_shot"]:
                 occ_s += f"(-{c['one_shot']:.0f})"
             row = f"  {q:8s} {hit:>12.0f} {evicted:>12.0f} {occ_s:>16s}"
-            if weighted:
-                if values is not None and q in values:
-                    row += (
-                        f" {(sched_occ or {}).get(q, 0.0):>11.0f}"
-                        f" {values[q]:>8.4f}"
-                    )
-                else:
-                    # random 不参与 VD 仲裁（整行 one-shot）
-                    row += f" {'-':>11s} {'-':>8s}"
             lines.append(row)
         lines.append(
             f"  pool={pool:.0f} schedulable={schedulable:.0f} "
@@ -153,14 +132,6 @@ class HeterProfiler:
                 f"{k}={v:.0f}" for k, v in self._victim_sources.items()
             )
             lines.append(f"  victim_src: {src}")
-        if reuse_policies:
-            # 队内复用分改写器（chat / agentic 同一套）：picks=0 说明窗口内没有本队 victim。
-            for queue, policy in reuse_policies.items():
-                s = policy.stats()
-                lines.append(
-                    f"  reuse[{queue}]: picks={s['picks']:.0f} "
-                    f"abstains={s['abstains']:.0f}"
-                )
         if session_summary:
             # 会话级缺口：d_sum 与淘汰总量同量纲，可互相校验
             lines.append(

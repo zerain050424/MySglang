@@ -137,22 +137,16 @@ class CacheTelemetry:
         session_summary,
         *,
         share_policy,
-        reuse_policies=None,
-        sched_occ: dict = None,
-        values: dict = None,
     ) -> None:
         """渲染并输出一行 profile，同时推进打印时钟。
 
-        只做渲染：可调度占用与已兑现价值密度由调用方传入，这里不做任何仲裁数学。
+        只做渲染：占用快照由调用方传入，这里不做任何仲裁数学。
         """
         self._last_profile = self._now()
         rendered = self.profiler.summary(
             queue_occ,
             session_summary,
             share_policy=share_policy,
-            reuse_policies=reuse_policies,
-            sched_occ=sched_occ,
-            values=values,
         )
         heterlog.info("Profile", f"[HeterCache profile]\n{rendered}")
 
