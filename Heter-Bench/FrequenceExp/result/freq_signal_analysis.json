@@ -1,0 +1,614 @@
+[
+  {
+    "name": "FrequenceExp-B (Mixed)",
+    "requests": 21141,
+    "block_events": 3096739,
+    "unique_prefix_blocks": 623885,
+    "admission_vs_eviction": {
+      "p_reuse_f1_pct": 22.08,
+      "p_reuse_ge2_pct": 94.43,
+      "p_reuse_f2_pct": 86.94,
+      "p_reuse_ge16_pct": 98.14,
+      "spearman_f_vs_reuse_all": 0.586,
+      "spearman_f_vs_reuse_ge2": 0.223,
+      "spearman_f_vs_dt_ge2": -0.4831
+    },
+    "overall": {
+      "1": {
+        "count": 623885,
+        "reused": 137782,
+        "reuse_prob_pct": 22.08,
+        "dt_next_p50_s": 85.38,
+        "dt_next_p90_s": 579.29
+      },
+      "2": {
+        "count": 137782,
+        "reused": 119790,
+        "reuse_prob_pct": 86.94,
+        "dt_next_p50_s": 86.25,
+        "dt_next_p90_s": 637.66
+      },
+      "3": {
+        "count": 119790,
+        "reused": 102053,
+        "reuse_prob_pct": 85.19,
+        "dt_next_p50_s": 91.35,
+        "dt_next_p90_s": 809.6
+      },
+      "4-7": {
+        "count": 310100,
+        "reused": 257431,
+        "reuse_prob_pct": 83.02,
+        "dt_next_p50_s": 127.06,
+        "dt_next_p90_s": 1114.99
+      },
+      "8-15": {
+        "count": 318652,
+        "reused": 298758,
+        "reuse_prob_pct": 93.76,
+        "dt_next_p50_s": 151.16,
+        "dt_next_p90_s": 1105.34
+      },
+      "16-31": {
+        "count": 354291,
+        "reused": 341133,
+        "reuse_prob_pct": 96.29,
+        "dt_next_p50_s": 59.04,
+        "dt_next_p90_s": 545.63
+      },
+      "32+": {
+        "count": 1232239,
+        "reused": 1215907,
+        "reuse_prob_pct": 98.67,
+        "dt_next_p50_s": 15.62,
+        "dt_next_p90_s": 128.36
+      }
+    },
+    "by_queue": {
+      "agentic": {
+        "1": {
+          "count": 9405,
+          "reused": 9246,
+          "reuse_prob_pct": 98.31,
+          "dt_next_p50_s": 6.79,
+          "dt_next_p90_s": 22.39
+        },
+        "2": {
+          "count": 9246,
+          "reused": 9104,
+          "reuse_prob_pct": 98.46,
+          "dt_next_p50_s": 6.54,
+          "dt_next_p90_s": 22.67
+        },
+        "3": {
+          "count": 9104,
+          "reused": 8977,
+          "reuse_prob_pct": 98.61,
+          "dt_next_p50_s": 6.69,
+          "dt_next_p90_s": 23.05
+        },
+        "4-7": {
+          "count": 34977,
+          "reused": 34383,
+          "reuse_prob_pct": 98.3,
+          "dt_next_p50_s": 6.89,
+          "dt_next_p90_s": 23.08
+        },
+        "8-15": {
+          "count": 63860,
+          "reused": 62944,
+          "reuse_prob_pct": 98.57,
+          "dt_next_p50_s": 6.84,
+          "dt_next_p90_s": 22.86
+        },
+        "16-31": {
+          "count": 107159,
+          "reused": 105521,
+          "reuse_prob_pct": 98.47,
+          "dt_next_p50_s": 6.79,
+          "dt_next_p90_s": 22.67
+        },
+        "32+": {
+          "count": 174457,
+          "reused": 168628,
+          "reuse_prob_pct": 96.66,
+          "dt_next_p50_s": 6.54,
+          "dt_next_p90_s": 21.18
+        }
+      },
+      "chat": {
+        "1": {
+          "count": 108261,
+          "reused": 90331,
+          "reuse_prob_pct": 83.44,
+          "dt_next_p50_s": 70.09,
+          "dt_next_p90_s": 218.04
+        },
+        "2": {
+          "count": 90331,
+          "reused": 72964,
+          "reuse_prob_pct": 80.77,
+          "dt_next_p50_s": 70.09,
+          "dt_next_p90_s": 234.62
+        },
+        "3": {
+          "count": 72964,
+          "reused": 55439,
+          "reuse_prob_pct": 75.98,
+          "dt_next_p50_s": 69.65,
+          "dt_next_p90_s": 244.04
+        },
+        "4-7": {
+          "count": 126989,
+          "reused": 77762,
+          "reuse_prob_pct": 61.24,
+          "dt_next_p50_s": 67.15,
+          "dt_next_p90_s": 243.1
+        },
+        "8-15": {
+          "count": 15566,
+          "reused": 9355,
+          "reuse_prob_pct": 60.1,
+          "dt_next_p50_s": 59.82,
+          "dt_next_p90_s": 218.08
+        },
+        "16-31": {
+          "count": 16,
+          "reused": 15,
+          "reuse_prob_pct": 93.75,
+          "dt_next_p50_s": 77.77,
+          "dt_next_p90_s": 742.23
+        },
+        "32+": {
+          "count": 0,
+          "reused": 0,
+          "reuse_prob_pct": 0.0,
+          "dt_next_p50_s": null,
+          "dt_next_p90_s": null
+        }
+      },
+      "struct": {
+        "1": {
+          "count": 95228,
+          "reused": 37500,
+          "reuse_prob_pct": 39.38,
+          "dt_next_p50_s": 340.96,
+          "dt_next_p90_s": 1369.09
+        },
+        "2": {
+          "count": 37500,
+          "reused": 37500,
+          "reuse_prob_pct": 100.0,
+          "dt_next_p50_s": 333.9,
+          "dt_next_p90_s": 1653.09
+        },
+        "3": {
+          "count": 37500,
+          "reused": 37500,
+          "reuse_prob_pct": 100.0,
+          "dt_next_p50_s": 352.31,
+          "dt_next_p90_s": 2066.92
+        },
+        "4-7": {
+          "count": 147750,
+          "reused": 145000,
+          "reuse_prob_pct": 98.14,
+          "dt_next_p50_s": 366.34,
+          "dt_next_p90_s": 1436.95
+        },
+        "8-15": {
+          "count": 239000,
+          "reused": 226250,
+          "reuse_prob_pct": 94.67,
+          "dt_next_p50_s": 276.51,
+          "dt_next_p90_s": 1225.82
+        },
+        "16-31": {
+          "count": 247000,
+          "reused": 235500,
+          "reuse_prob_pct": 95.34,
+          "dt_next_p50_s": 154.0,
+          "dt_next_p90_s": 684.64
+        },
+        "32+": {
+          "count": 1057750,
+          "reused": 1047250,
+          "reuse_prob_pct": 99.01,
+          "dt_next_p50_s": 19.13,
+          "dt_next_p90_s": 144.65
+        }
+      },
+      "trans": {
+        "1": {
+          "count": 410991,
+          "reused": 705,
+          "reuse_prob_pct": 0.17,
+          "dt_next_p50_s": 2851.76,
+          "dt_next_p90_s": 9899.98
+        },
+        "2": {
+          "count": 705,
+          "reused": 222,
+          "reuse_prob_pct": 31.49,
+          "dt_next_p50_s": 1337.63,
+          "dt_next_p90_s": 6678.05
+        },
+        "3": {
+          "count": 222,
+          "reused": 137,
+          "reuse_prob_pct": 61.71,
+          "dt_next_p50_s": 900.64,
+          "dt_next_p90_s": 3914.02
+        },
+        "4-7": {
+          "count": 384,
+          "reused": 286,
+          "reuse_prob_pct": 74.48,
+          "dt_next_p50_s": 774.3,
+          "dt_next_p90_s": 2425.79
+        },
+        "8-15": {
+          "count": 226,
+          "reused": 209,
+          "reuse_prob_pct": 92.48,
+          "dt_next_p50_s": 496.47,
+          "dt_next_p90_s": 1256.29
+        },
+        "16-31": {
+          "count": 116,
+          "reused": 97,
+          "reuse_prob_pct": 83.62,
+          "dt_next_p50_s": 270.82,
+          "dt_next_p90_s": 824.5
+        },
+        "32+": {
+          "count": 32,
+          "reused": 29,
+          "reuse_prob_pct": 90.62,
+          "dt_next_p50_s": 143.22,
+          "dt_next_p90_s": 301.49
+        }
+      }
+    }
+  },
+  {
+    "name": "M2 Mooncake FAST'25",
+    "requests": 35639,
+    "block_events": 698116,
+    "unique_prefix_blocks": 366090,
+    "admission_vs_eviction": {
+      "p_reuse_f1_pct": 22.84,
+      "p_reuse_ge2_pct": 74.81,
+      "p_reuse_f2_pct": 43.41,
+      "p_reuse_ge16_pct": 99.33,
+      "spearman_f_vs_reuse_all": 0.6017,
+      "spearman_f_vs_reuse_ge2": 0.5421,
+      "spearman_f_vs_dt_ge2": -0.7909
+    },
+    "overall": {
+      "1": {
+        "count": 366090,
+        "reused": 83625,
+        "reuse_prob_pct": 22.84,
+        "dt_next_p50_s": 132.0,
+        "dt_next_p90_s": 549.0
+      },
+      "2": {
+        "count": 83625,
+        "reused": 36302,
+        "reuse_prob_pct": 43.41,
+        "dt_next_p50_s": 132.0,
+        "dt_next_p90_s": 450.0
+      },
+      "3": {
+        "count": 36302,
+        "reused": 18463,
+        "reuse_prob_pct": 50.86,
+        "dt_next_p50_s": 135.0,
+        "dt_next_p90_s": 462.0
+      },
+      "4-7": {
+        "count": 40589,
+        "reused": 25663,
+        "reuse_prob_pct": 63.23,
+        "dt_next_p50_s": 120.0,
+        "dt_next_p90_s": 372.0
+      },
+      "8-15": {
+        "count": 16988,
+        "reused": 14491,
+        "reuse_prob_pct": 85.3,
+        "dt_next_p50_s": 114.0,
+        "dt_next_p90_s": 405.0
+      },
+      "16-31": {
+        "count": 4167,
+        "reused": 3174,
+        "reuse_prob_pct": 76.17,
+        "dt_next_p50_s": 75.0,
+        "dt_next_p90_s": 267.0
+      },
+      "32+": {
+        "count": 150355,
+        "reused": 150308,
+        "reuse_prob_pct": 99.97,
+        "dt_next_p50_s": 0.0,
+        "dt_next_p90_s": 3.0
+      }
+    },
+    "by_queue": {
+      "conversation": {
+        "1": {
+          "count": 182790,
+          "reused": 44144,
+          "reuse_prob_pct": 24.15,
+          "dt_next_p50_s": 147.0,
+          "dt_next_p90_s": 621.0
+        },
+        "2": {
+          "count": 44144,
+          "reused": 18689,
+          "reuse_prob_pct": 42.34,
+          "dt_next_p50_s": 138.0,
+          "dt_next_p90_s": 498.0
+        },
+        "3": {
+          "count": 18689,
+          "reused": 9290,
+          "reuse_prob_pct": 49.71,
+          "dt_next_p50_s": 135.0,
+          "dt_next_p90_s": 474.0
+        },
+        "4-7": {
+          "count": 20386,
+          "reused": 12844,
+          "reuse_prob_pct": 63.0,
+          "dt_next_p50_s": 120.0,
+          "dt_next_p90_s": 378.0
+        },
+        "8-15": {
+          "count": 8401,
+          "reused": 7163,
+          "reuse_prob_pct": 85.26,
+          "dt_next_p50_s": 117.0,
+          "dt_next_p90_s": 405.0
+        },
+        "16-31": {
+          "count": 1943,
+          "reused": 1448,
+          "reuse_prob_pct": 74.52,
+          "dt_next_p50_s": 84.0,
+          "dt_next_p90_s": 267.0
+        },
+        "32+": {
+          "count": 12147,
+          "reused": 12132,
+          "reuse_prob_pct": 99.88,
+          "dt_next_p50_s": 0.0,
+          "dt_next_p90_s": 3.0
+        }
+      },
+      "toolagent": {
+        "1": {
+          "count": 183300,
+          "reused": 39481,
+          "reuse_prob_pct": 21.54,
+          "dt_next_p50_s": 123.0,
+          "dt_next_p90_s": 480.0
+        },
+        "2": {
+          "count": 39481,
+          "reused": 17613,
+          "reuse_prob_pct": 44.61,
+          "dt_next_p50_s": 126.0,
+          "dt_next_p90_s": 426.0
+        },
+        "3": {
+          "count": 17613,
+          "reused": 9173,
+          "reuse_prob_pct": 52.08,
+          "dt_next_p50_s": 132.0,
+          "dt_next_p90_s": 441.0
+        },
+        "4-7": {
+          "count": 20203,
+          "reused": 12819,
+          "reuse_prob_pct": 63.45,
+          "dt_next_p50_s": 117.0,
+          "dt_next_p90_s": 369.0
+        },
+        "8-15": {
+          "count": 8587,
+          "reused": 7328,
+          "reuse_prob_pct": 85.34,
+          "dt_next_p50_s": 111.0,
+          "dt_next_p90_s": 405.0
+        },
+        "16-31": {
+          "count": 2224,
+          "reused": 1726,
+          "reuse_prob_pct": 77.61,
+          "dt_next_p50_s": 63.0,
+          "dt_next_p90_s": 267.0
+        },
+        "32+": {
+          "count": 138208,
+          "reused": 138176,
+          "reuse_prob_pct": 99.98,
+          "dt_next_p50_s": 0.0,
+          "dt_next_p90_s": 3.0
+        }
+      }
+    }
+  },
+  {
+    "name": "M2 Qwen-Bailian (traceA + traceB)",
+    "requests": 215858,
+    "block_events": 16250113,
+    "unique_prefix_blocks": 7294778,
+    "admission_vs_eviction": {
+      "p_reuse_f1_pct": 18.2,
+      "p_reuse_ge2_pct": 85.18,
+      "p_reuse_f2_pct": 50.02,
+      "p_reuse_ge16_pct": 99.48,
+      "spearman_f_vs_reuse_all": 0.7191,
+      "spearman_f_vs_reuse_ge2": 0.4915,
+      "spearman_f_vs_dt_ge2": -0.8454
+    },
+    "overall": {
+      "1": {
+        "count": 7294778,
+        "reused": 1327366,
+        "reuse_prob_pct": 18.2,
+        "dt_next_p50_s": 136.67,
+        "dt_next_p90_s": 968.93
+      },
+      "2": {
+        "count": 1327366,
+        "reused": 663950,
+        "reuse_prob_pct": 50.02,
+        "dt_next_p50_s": 151.38,
+        "dt_next_p90_s": 863.68
+      },
+      "3": {
+        "count": 663950,
+        "reused": 379419,
+        "reuse_prob_pct": 57.15,
+        "dt_next_p50_s": 151.02,
+        "dt_next_p90_s": 802.1
+      },
+      "4-7": {
+        "count": 870917,
+        "reused": 573944,
+        "reuse_prob_pct": 65.9,
+        "dt_next_p50_s": 129.63,
+        "dt_next_p90_s": 633.1
+      },
+      "8-15": {
+        "count": 403709,
+        "reused": 351066,
+        "reuse_prob_pct": 86.96,
+        "dt_next_p50_s": 74.0,
+        "dt_next_p90_s": 449.06
+      },
+      "16-31": {
+        "count": 336591,
+        "reused": 322534,
+        "reuse_prob_pct": 95.82,
+        "dt_next_p50_s": 37.02,
+        "dt_next_p90_s": 255.7
+      },
+      "32+": {
+        "count": 5352802,
+        "reused": 5337056,
+        "reuse_prob_pct": 99.71,
+        "dt_next_p50_s": 1.17,
+        "dt_next_p90_s": 24.6
+      }
+    },
+    "by_queue": {
+      "traceA": {
+        "1": {
+          "count": 2656400,
+          "reused": 1196596,
+          "reuse_prob_pct": 45.05,
+          "dt_next_p50_s": 136.08,
+          "dt_next_p90_s": 819.61
+        },
+        "2": {
+          "count": 1196596,
+          "reused": 597588,
+          "reuse_prob_pct": 49.94,
+          "dt_next_p50_s": 145.78,
+          "dt_next_p90_s": 717.44
+        },
+        "3": {
+          "count": 597588,
+          "reused": 328618,
+          "reuse_prob_pct": 54.99,
+          "dt_next_p50_s": 149.88,
+          "dt_next_p90_s": 755.56
+        },
+        "4-7": {
+          "count": 703278,
+          "reused": 424637,
+          "reuse_prob_pct": 60.38,
+          "dt_next_p50_s": 135.17,
+          "dt_next_p90_s": 594.41
+        },
+        "8-15": {
+          "count": 181372,
+          "reused": 138631,
+          "reuse_prob_pct": 76.43,
+          "dt_next_p50_s": 77.5,
+          "dt_next_p90_s": 365.72
+        },
+        "16-31": {
+          "count": 48961,
+          "reused": 42674,
+          "reuse_prob_pct": 87.16,
+          "dt_next_p50_s": 58.44,
+          "dt_next_p90_s": 107.52
+        },
+        "32+": {
+          "count": 909781,
+          "reused": 908832,
+          "reuse_prob_pct": 99.9,
+          "dt_next_p50_s": 0.43,
+          "dt_next_p90_s": 5.18
+        }
+      },
+      "traceB": {
+        "1": {
+          "count": 4638378,
+          "reused": 130770,
+          "reuse_prob_pct": 2.82,
+          "dt_next_p50_s": 169.75,
+          "dt_next_p90_s": 2493.35
+        },
+        "2": {
+          "count": 130770,
+          "reused": 66362,
+          "reuse_prob_pct": 50.75,
+          "dt_next_p50_s": 217.8,
+          "dt_next_p90_s": 2040.06
+        },
+        "3": {
+          "count": 66362,
+          "reused": 50801,
+          "reuse_prob_pct": 76.55,
+          "dt_next_p50_s": 196.4,
+          "dt_next_p90_s": 1460.3
+        },
+        "4-7": {
+          "count": 167639,
+          "reused": 149307,
+          "reuse_prob_pct": 89.06,
+          "dt_next_p50_s": 80.63,
+          "dt_next_p90_s": 799.47
+        },
+        "8-15": {
+          "count": 222337,
+          "reused": 212435,
+          "reuse_prob_pct": 95.55,
+          "dt_next_p50_s": 64.15,
+          "dt_next_p90_s": 516.75
+        },
+        "16-31": {
+          "count": 287630,
+          "reused": 279860,
+          "reuse_prob_pct": 97.3,
+          "dt_next_p50_s": 32.72,
+          "dt_next_p90_s": 263.05
+        },
+        "32+": {
+          "count": 4443021,
+          "reused": 4428224,
+          "reuse_prob_pct": 99.67,
+          "dt_next_p50_s": 1.85,
+          "dt_next_p90_s": 28.2
+        }
+      }
+    }
+  }
+]

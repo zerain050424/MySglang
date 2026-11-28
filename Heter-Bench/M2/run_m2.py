@@ -10,9 +10,13 @@
 """
 from __future__ import annotations
 
+import os
+
+for _env in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_env, "1")
+
 import argparse
 import json
-import os
 import pathlib
 import sys
 import tempfile
@@ -93,7 +97,17 @@ def _run_single_sim(
     policy_config: Optional[dict] = None,
     opt_use_map: Optional[str] = None,
     seed: int = 0,
+    progress_label: Optional[str] = None,
+    total_reqs: int = 0,
 ):
+    import torch
+
+    torch.set_num_threads(1)
+    try:
+        torch.set_num_interop_threads(1)
+    except RuntimeError:
+        pass
+
     cfg = SimConfig(
         capacity=int(ds_cfg["cap"]),
         page_size=int(ds_cfg["page_size"]),
@@ -112,7 +126,29 @@ def _run_single_sim(
         schedule_policy="fcfs",
         max_prefill_tokens=int(ds_cfg["max_prefill_tokens"]),
     )
-    return Simulator(cfg).run_engine_open_loop(sessions, scheduler=eng, service=svc)
+    sim = Simulator(cfg)
+    if progress_label and total_reqs > 0:
+        orig_finish = sim.lifecycle.finish
+        t_start = time.monotonic()
+        done_cnt = [0]
+
+        def _finish_with_progress(pending, *args, **kwargs):
+            res = orig_finish(pending, *args, **kwargs)
+            done_cnt[0] += 1
+            if done_cnt[0] % 5000 == 0 or done_cnt[0] == total_reqs:
+                elapsed = time.monotonic() - t_start
+                pct = 100.0 * done_cnt[0] / total_reqs
+                eta = (elapsed / done_cnt[0]) * (total_reqs - done_cnt[0]) if done_cnt[0] > 0 else 0.0
+                print(
+                    f"[progress] {progress_label} | {done_cnt[0]}/{total_reqs} ({pct:5.1f}%) | "
+                    f"elapsed={elapsed:.0f}s | eta={eta:.0f}s",
+                    flush=True,
+                )
+            return res
+
+        sim.lifecycle.finish = _finish_with_progress
+
+    return sim.run_engine_open_loop(sessions, scheduler=eng, service=svc)
 
 
 def _run_arm_worker(
@@ -140,13 +176,21 @@ def _run_arm_worker(
         max_requests=max_requests,
         use_source_as_task=True,
     )
+    total_reqs = sum(s.n_turns for s in sessions)
 
     if arm == "opt":
         # 用 LRU 作为初始时间轴种子执行 opt_iters 轮固定点迭代
-        prev_res = _run_single_sim(sessions, ds_cfg, eviction_policy="lru", seed=seed)
+        prev_res = _run_single_sim(
+            sessions,
+            ds_cfg,
+            eviction_policy="lru",
+            seed=seed,
+            progress_label=f"{ds_name:8s} | opt(seed-lru)",
+            total_reqs=total_reqs,
+        )
         with tempfile.TemporaryDirectory() as tmpdir:
             map_path = str(pathlib.Path(tmpdir) / "use_map.json")
-            for _ in range(opt_iters):
+            for it in range(opt_iters):
                 umap = use_map_from_run(
                     prev_res, sessions, page_size=int(ds_cfg["page_size"])
                 )
@@ -157,6 +201,8 @@ def _run_arm_worker(
                     eviction_policy="opt",
                     opt_use_map=map_path,
                     seed=seed,
+                    progress_label=f"{ds_name:8s} | opt(iter{it + 1}/{opt_iters})",
+                    total_reqs=total_reqs,
                 )
         res = prev_res
     elif arm == "tlru":
@@ -166,9 +212,18 @@ def _run_arm_worker(
             eviction_policy="tlru",
             policy_config={"threshold": 2048, "next_prompt_estimate": 256},
             seed=seed,
+            progress_label=f"{ds_name:8s} | tlru          ",
+            total_reqs=total_reqs,
         )
     else:
-        res = _run_single_sim(sessions, ds_cfg, eviction_policy=arm, seed=seed)
+        res = _run_single_sim(
+            sessions,
+            ds_cfg,
+            eviction_policy=arm,
+            seed=seed,
+            progress_label=f"{ds_name:8s} | {arm:14s}",
+            total_reqs=total_reqs,
+        )
 
     _dump_records(res, rec_path)
     elapsed = time.monotonic() - t0
@@ -220,33 +275,32 @@ def main() -> None:
         if not p.is_file():
             raise FileNotFoundError(f"M2 数据集不存在: {p}")
 
-    tasks: List[Tuple[str, str]] = [(ds, arm) for ds in datasets for arm in arms]
-    print(f"[run_m2] Launching {len(tasks)} runs with workers={args.workers} (max_requests={args.max_requests})")
-
-    with ProcessPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        futs = {
-            pool.submit(
-                _run_arm_worker,
-                ds,
-                arm,
-                str(args.records_dir),
-                args.max_requests,
-                args.opt_iters,
-                args.seed,
-                args.resume,
-            ): (ds, arm)
-            for ds, arm in tasks
-        }
-        for fut in as_completed(futs):
-            ds, arm = futs[fut]
-            ds_name, arm_name, hit_pct, elapsed = fut.result()
-            tag = "CACHED" if elapsed == 0.0 else f"{elapsed:.1f}s"
-            print(f"[run_m2] DONE {ds_name:8s} | {arm_name:11s} | hit={hit_pct:6.2f}% | {tag}", flush=True)
-
     all_summaries: Dict[str, Any] = {}
     all_buckets: Dict[str, Any] = {}
     meta_used: Dict[str, Any] = {}
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+
     for ds in datasets:
+        print(f"[run_m2] Launching {ds} ({len(arms)} arms) with workers={args.workers} (max_requests={args.max_requests})", flush=True)
+        with ProcessPoolExecutor(max_workers=max(1, args.workers)) as pool:
+            futs = {
+                pool.submit(
+                    _run_arm_worker,
+                    ds,
+                    arm,
+                    str(args.records_dir),
+                    args.max_requests,
+                    args.opt_iters,
+                    args.seed,
+                    args.resume,
+                ): (ds, arm)
+                for arm in arms
+            }
+            for fut in as_completed(futs):
+                ds_name, arm_name, hit_pct, elapsed = fut.result()
+                tag = "CACHED" if elapsed == 0.0 else f"{elapsed:.1f}s"
+                print(f"[run_m2] DONE {ds_name:8s} | {arm_name:11s} | hit={hit_pct:6.2f}% | {tag}", flush=True)
+
         cfg = DATASET_CONFIGS[ds]
         meta_used[ds] = cfg
         s, b = analyze_dataset(
@@ -257,18 +311,16 @@ def main() -> None:
         )
         all_summaries[ds] = s
         all_buckets[ds] = b
-
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-    (args.out_dir / "m2_summary.json").write_text(
-        json.dumps(all_summaries, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    (args.out_dir / "m2_buckets.json").write_text(
-        json.dumps(all_buckets, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    (args.out_dir / "REPORT.md").write_text(
-        render_report(all_summaries, all_buckets, meta_used), encoding="utf-8"
-    )
-    print(f"[run_m2] All reports saved to {args.out_dir}")
+        (args.out_dir / "m2_summary.json").write_text(
+            json.dumps(all_summaries, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        (args.out_dir / "m2_buckets.json").write_text(
+            json.dumps(all_buckets, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        (args.out_dir / "REPORT.md").write_text(
+            render_report(all_summaries, all_buckets, meta_used), encoding="utf-8"
+        )
+        print(f"[run_m2] Updated {args.out_dir}/REPORT.md after {ds}", flush=True)
 
 
 if __name__ == "__main__":
