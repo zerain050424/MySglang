@@ -1,0 +1,24 @@
+{
+  "scenario": "A1",
+  "variants": 200,
+  "unique_prefix_headers": 200,
+  "prefix_tokens": 2000,
+  "body_tokens": 64,
+  "page_size": 8,
+  "zipf_alpha": 1.0,
+  "top20_count": 40,
+  "top20_req_share": 0.7227,
+  "duration_s": 12000.0,
+  "prompt_tokens": 5001072,
+  "requests": 2423,
+  "tasks": {
+    "struct": {
+      "task": "Struct",
+      "path": "/home/rain/MySglang/Heter-Bench/FrequenceExp/data/A1/struct_freq.nosys.jsonl",
+      "sessions": 2423,
+      "requests": 2423,
+      "prompt_tokens": 5001072,
+      "share": 1.0
+    }
+  }
+}

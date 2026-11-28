@@ -1,0 +1,32 @@
+{
+  "scenario": "A2",
+  "variants": 150,
+  "unique_prefix_headers": 150,
+  "prefix_tokens": 2000,
+  "body_tokens": 64,
+  "page_size": 8,
+  "zipf_alpha": 1.0,
+  "top20_count": 30,
+  "top20_req_share": 0.6952,
+  "duration_s": 12000.0,
+  "prompt_tokens": 5000680,
+  "requests": 4610,
+  "tasks": {
+    "apps": {
+      "task": "AgentBank_apps",
+      "path": "/home/rain/MySglang/Heter-Bench/FrequenceExp/data/A2/apps_synth.nosys.jsonl",
+      "sessions": 2914,
+      "requests": 2914,
+      "prompt_tokens": 1500136,
+      "share": 0.3
+    },
+    "struct": {
+      "task": "Struct",
+      "path": "/home/rain/MySglang/Heter-Bench/FrequenceExp/data/A2/struct_freq.nosys.jsonl",
+      "sessions": 1696,
+      "requests": 1696,
+      "prompt_tokens": 3500544,
+      "share": 0.7
+    }
+  }
+}

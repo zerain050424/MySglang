@@ -311,3 +311,6 @@ PLAN.md
 
 # graphify 工具输出（本地缓存，不入库）
 graphify-out/
+
+# FrequenceExp generated traces (large, reproducible via generator scripts)
+Heter-Bench/FrequenceExp/data/**/*.jsonl

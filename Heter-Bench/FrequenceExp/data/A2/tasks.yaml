@@ -1,0 +1,21 @@
+# FrequenceExp scenario=A2 (variants=150, zipf_alpha=1.0)
+# lambda_rate = sessions / 12000.0s
+tasks:
+  - name: AgentBank_apps
+    task_id: 0
+    data_path: FrequenceExp/data/A2/apps_synth.nosys.jsonl
+    lambda_rate: 0.2428
+    mu: 0
+    sigma: 0
+    seed: 42
+    max_record: 2914
+    shuffle: true
+  - name: Struct
+    task_id: 4
+    data_path: FrequenceExp/data/A2/struct_freq.nosys.jsonl
+    lambda_rate: 0.1413
+    mu: 0
+    sigma: 0
+    seed: 42
+    max_record: 1696
+    shuffle: true
