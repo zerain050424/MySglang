@@ -22,6 +22,7 @@ Stage 0 严格排空未复用的瞬态节点（见 ``HeterCacheStrategy.is_one_s
 import collections
 import dataclasses
 import hashlib
+import math
 import struct
 from typing import Dict, List, Optional, Tuple
 
@@ -69,9 +70,17 @@ class HeterGhostQueue:
 
     # ---- 容量 ----
     def bind_capacity(self, capacity_tokens: int, page_size: int = 1) -> None:
-        """把 Ghost 容量绑定到缓存容量（ratio × capacity_tokens）。"""
+        """把 Ghost 容量绑定到缓存容量（ratio × capacity_tokens）。
+
+        ``ratio`` 为 ``inf`` 时进入无界模式：`_ghost_limit = None`，指纹永不
+        FIFO 淘汰（仅受 match_prefix 消费与 reset 影响），用于 A/B 评估
+        Ghost 记忆完整存活时的上限收益。
+        """
         self._page_size = max(1, int(page_size))
         self._step = self._compute_step(self._page_size, self._max_chunk_tokens)
+        if math.isinf(self.ratio):
+            self._ghost_limit = None  # 无界模式
+            return
         self._ghost_limit = (
             int(capacity_tokens * self.ratio) if capacity_tokens > 0 else 0
         )
@@ -82,7 +91,8 @@ class HeterGhostQueue:
             self._evict_overflow()
 
     @property
-    def capacity_tokens(self) -> int:
+    def capacity_tokens(self) -> Optional[int]:
+        """容量上限；None 表示无界模式。"""
         return self._ghost_limit
 
     # ---- 哈希（与 S3FIFOStrategy 同算法，缓存属性名独立）----
@@ -158,7 +168,7 @@ class HeterGhostQueue:
     # ---- 写入（Stage 0 淘汰时，父链必须仍完整）----
     def record_evict(self, node, owner_sid: Optional[str], ts: float) -> None:
         """把淘汰节点的全部 chunk 指纹写入 Ghost（容量未绑定时静默跳过）。"""
-        if self._ghost_limit <= 0:
+        if self._ghost_limit is not None and self._ghost_limit <= 0:
             return
         value = getattr(node, "value", None)
         tokens = len(value) if value is not None else int(
@@ -182,6 +192,8 @@ class HeterGhostQueue:
         self._evict_overflow()
 
     def _evict_overflow(self) -> None:
+        if self._ghost_limit is None:
+            return  # 无界模式不淘汰
         while self._tokens > self._ghost_limit and self._queue:
             old_keys, old_tok, old_seq = self._queue.popleft()
             self._tokens -= old_tok

@@ -298,6 +298,9 @@ class RegretGateParams:
     tau_private_max_s: float = 360.0
     min_gaps: int = 1
     struct_share_scale_max: float = 4.0
+    # private 锚深 floor 按会话最近 prompt 长度 L 封顶（锚不超整链）：
+    # 打开后长会话链的锚深与链长对齐，防止长链因浅锚被定价淘汰造成整链重算。
+    cap_floor_by_session_L: bool = False
 
     def __post_init__(self):
         if self.window_s <= 0:

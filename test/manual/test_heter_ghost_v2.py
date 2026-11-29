@@ -467,11 +467,64 @@ def main():
     test_effective_lat()
     test_ghost_fifo_bound()
     test_regressions()
+    test_unbounded_ghost_and_cap_floor()
     if FAILS:
         print(f"\n{len(FAILS)} FAILED")
         return 1
     print("\nALL PASSED")
     return 0
+
+
+# ---------------------------------------------------------------------------
+# 8. 无界 Ghost（ratio=inf）与 cap_floor_by_session_L
+# ---------------------------------------------------------------------------
+def test_unbounded_ghost_and_cap_floor():
+    print("[8] 无界 Ghost 与 private 锚按会话 L 封顶")
+    # 8a. ratio=inf：capacity_tokens=None，写入永不 FIFO 淘汰
+    clock = {"t": 1000.0}
+    cache, st = _make_cache(clock, ghost_capacity=0)  # 先不绑
+    st.ghost.ratio = float("inf")
+    st.ghost.bind_capacity(200, 1)
+    check(st.ghost.capacity_tokens is None, "ratio=inf 进入无界模式（limit=None）")
+    _insert(cache, [1] * 128, "old")
+    st.record_evict(_find_leaf(cache, [1] * 128))
+    clock["t"] = 1001.0
+    _insert(cache, [2] * 128, "new")
+    st.record_evict(_find_leaf(cache, [2] * 128))
+    stats = st.ghost.stats()
+    check(stats["ghost_tokens"] == 256 and stats["ghost_fifo_drops"] == 0,
+          f"无界模式零 FIFO 淘汰，got {stats}")
+    m, _, _ = st.ghost.match_prefix(_find_leaf(cache, [1] * 128))
+    check(m > 0, "无界模式下最老指纹仍可命中")
+
+    # 8b. cap_floor_by_session_L=True：private 锚深按会话 L 封顶
+    from sglang.srt.mem_cache.heter_cache.override import chain_leaf_key
+
+    reg = hu.SessionRegistry(now=lambda: clock["t"])
+    reg.touch("sl", rid="r1", prompt_len=4000)
+    parent = rc.TreeNode()
+    parent.key = rc.RadixKey(array("q", [1] * 1000), None)
+    parent.value = torch.arange(1000, dtype=torch.int64)
+    parent.reuse_count = 1  # 提供重读证据，罚项不被证据门清零
+    parent.session_id = "sl"
+    leaf = rc.TreeNode()
+    leaf.key = rc.RadixKey(array("q", [2] * 500), None)
+    leaf.value = torch.arange(500, dtype=torch.int64)
+    leaf.session_id = "sl"
+    leaf.parent = parent
+    parent.children = {leaf.key.child_key(1): leaf}
+    parent.parent = cache.root_node
+
+    kw = dict(floor_tokens=8192, weight=0.02, tail_first=True, registry=reg,
+              min_gaps=1, queue="private")
+    k_cap = chain_leaf_key(leaf, cap_floor_by_session_L=True, **kw)
+    k_uncap = chain_leaf_key(leaf, cap_floor_by_session_L=False, **kw)
+    # remain=1000；capped anchor=min(8192, 4000)=4000 → penalty=0.02*3000=60
+    # uncapped anchor=8192 → penalty=0.02*7192=143.84
+    expect = 0.02 * (8192 - 4000)
+    diff = k_uncap[0] - k_cap[0]
+    check(abs(diff - expect) < 1e-9,
+          f"锚深按 L 封顶后罚项差={diff:.2f}（期望 {expect:.2f}）")
 
 
 if __name__ == "__main__":

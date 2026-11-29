@@ -249,7 +249,9 @@ class PricedFallback:
                 queue=q,
                 share_of=self._share_of,
                 share_min=self._share_min,
-                cap_floor_by_session_L=False,
+                cap_floor_by_session_L=getattr(
+                    self.params, "cap_floor_by_session_L", False
+                ),
                 effective_lat=eff_lat,
             )
 

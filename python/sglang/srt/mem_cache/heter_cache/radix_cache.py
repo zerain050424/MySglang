@@ -81,7 +81,8 @@ class HeterCacheRadixCache(RadixCache):
             if (
                 ghost is not None
                 and capacity > 0
-                and ghost.capacity_tokens <= 0
+                and ghost.capacity_tokens == 0
+                and ghost.capacity_tokens is not None
             ):
                 ghost.bind_capacity(int(capacity), self.page_size)
 
