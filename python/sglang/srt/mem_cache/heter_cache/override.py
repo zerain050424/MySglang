@@ -99,10 +99,8 @@ def chain_leaf_key(
     """链形定价键 (eff_lat + penalty, -remain, id)，min 即淘汰。
 
     Stage 1 全树统一定价：
-    - struct 队列：以链上最深跨会话共享深度 shared_depth 作锚与证据门；
+    - struct 队列：以链上最深跨会话共享深度 shared_depth作为保护配额；
     - private：锚深 = max(有效 floor, 最深重读深度)；
-    - 证据门 = 链上存在重读节点 或 会话有回访记录；无证据不保护；
-    - 锚出口 = 路径上所有会话均已终结时释放罚项。
     """
     lat = float(node.last_access_time) if effective_lat is None else float(effective_lat)
     nodes, remain, _full, reread_depth, shared_depth, session_ids = _chain_walk(
@@ -134,10 +132,9 @@ def chain_leaf_key(
 class PricedFallback:
     """Stage 1 全树链形定价器：时间尺度近期性 + 尾重算后悔率单向放大。
 
-    定价键 = ``chain_leaf_key``：``(t_lat_aligned + valid * S_q * w *
-    max(0, anchor_q - remain), -remain, id)``，``min`` 即淘汰。
-    队列保护乘数 ``S_q = clip(1 + beta * R_q, 1.0, scale_max)``，只做单向放大
-    （历史亏得多的队列锚罚更重），不做任何缩小。
+    定价键 = chain_leaf_key：(t_lat_aligned + valid * S_q * w *
+    max(0, anchor_q - remain), -remain, id)，min即淘汰。
+    队列保护乘数S_q = clip(1 + beta * R_q, 1.0, scale_max)
     """
 
     name = "priced_fallback"

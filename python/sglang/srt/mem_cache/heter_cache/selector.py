@@ -1,9 +1,3 @@
-"""两阶段淘汰裁决：Stage 0 one-shot 分带 -> Stage 1 全树链形定价。
-
-VD 跨队列仲裁（queue_order / queue_victim / 弃权门）已整体删除：
-默认配置下 ``priced_fallback`` 恒装配且只在空池弃权，旧 VD 分支不可达；
-裁决语义收敛为 Design.md 定义的两阶段流水线。
-"""
 
 from __future__ import annotations
 
