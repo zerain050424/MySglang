@@ -1,6 +1,8 @@
-# Ideas backlog（S3-heter Stage 1 autoresearch，2026-11-29 会话终态）
+# Ideas backlog（S3-heter Stage 1 autoresearch，2026-11-29）
 
-## 已验证结论（cell 级对拍，确定性复现）
+> **口径对齐声明（2026-11-29 `da89c96`）**：`.auto/prompt.md` 与远端 `/root/autodl-tmp/s3_tune/run_cell.py` 已统一对齐至最新仿真口径（`mooncake 250k` / `bailian 100k` / `decode 160` / `attn_cross_tokens=16384` 深度加权模型）。新口径默认基线：`mean_hit=34.87%`（mooncake `28.30%` / P90 `3142.3ms`；bailian `41.43%` / P90 `55.1ms`），对拍 `s3_fifo` `mean_hit=34.70%`（`28.60%` / `40.79%`）。下文旧记录中的 H1–H10 均跑在旧线性模型下（且 H7–H10 受 `run_m2.py` 切高带宽影响，实际与 `base_new` 同口径），后续新实验一律以新口径重测为准。
+
+## 已验证结论（旧线性口径历史记录，仅供参考）
 - ✅ 采纳候选（config 门控，默认关）：
   `{"regret_gate":{"cap_floor_by_session_L":true,"hazard_release":true,"hazard_release_floor":0.5}}`
   mean_hit 31.01→35.32（+4.31pp）；mooncake 26.38→29.23（超 s3_fifo +2.83pp，
