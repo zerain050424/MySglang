@@ -316,6 +316,9 @@ class RegretGateParams:
     # 置信缩放：floor 随 gaps 样本量从 1 线性过渡到 hazard_release_floor
     # （样本不足时不轻信生存估计，保留更多保护）。默认关 = 固定 floor。
     hazard_release_trust: bool = False
+    # 释放视界用「历史最大轮间隔」而非滑窗：会话闲置未超过其一生最长间隔时
+    # 不释放（突发到达的会话 burst 间大间隔被永久记住，不再被滑窗挤出）。
+    hazard_release_ever: bool = False
 
     def __post_init__(self):
         if self.window_s <= 0:
@@ -448,6 +451,7 @@ class SessionState:
     last_active: float = 0.0    # monotonic
     last_rid: str = ""          # 用于 chunked prefill 去重
     gaps: List[float] = dataclasses.field(default_factory=list)
+    gap_max: float = 0.0        # 历史最大轮间隔（滑窗外的不遗忘，供释放视界用）
     attached: int = 0           # 累计挂到该会话名下的 token 数（调试用）
     charged: int = 0            # 累计被删的 token 数（调试用）
     session_type: SessionType = SessionType.TRANS
@@ -732,6 +736,7 @@ class SessionRegistry:
         st.session_type = SessionType.PRIVATE
         if gap_s is not None and gap_s >= 0.0:
             st.gaps.append(float(gap_s))
+            st.gap_max = max(st.gap_max, float(gap_s))
             if len(st.gaps) > self.GAP_WINDOW:
                 del st.gaps[0]
         if now is not None:
@@ -753,7 +758,9 @@ class SessionRegistry:
         st = self._get_or_create(session_id)
         if rid != st.last_rid and st.last_active > 0.0:
             # 过滤 chunked prefill 重入，确保间隔反映真实轮次交互延时
-            st.gaps.append(now - st.last_active)
+            gap = now - st.last_active
+            st.gaps.append(gap)
+            st.gap_max = max(st.gap_max, gap)
             if len(st.gaps) > self.GAP_WINDOW:
                 del st.gaps[0]
         st.last_rid = rid

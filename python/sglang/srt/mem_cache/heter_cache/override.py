@@ -239,6 +239,10 @@ class PricedFallback:
         if not gaps:
             return 1.0
         el = self._now() - float(getattr(st, "last_active", 0.0))
+        if release and bool(getattr(self.params, "hazard_release_ever", False)):
+            # 视界 = 历史最大轮间隔：闲置未超过它就全额保护（不释放）。
+            if el <= float(getattr(st, "gap_max", 0.0)):
+                return 1.0
         surv = sum(1 for g in gaps if g >= el) / len(gaps)
         if release:
             floor = float(getattr(self.params, "hazard_release_floor", 0.0) or 0.0)
