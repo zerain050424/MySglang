@@ -76,7 +76,14 @@ class HeterCacheRadixCache(RadixCache):
         if self._needs_capacity:
             available = self.token_to_kv_pool_allocator.available_size()
             capacity = float(self.token_to_kv_pool_allocator.size)
-            self.eviction_strategy.update_pressure(available, capacity)
+            # Ghost 容量随首个非零水位绑定（只在未绑定时付出一次判断）。
+            ghost = getattr(self.eviction_strategy, "ghost", None)
+            if (
+                ghost is not None
+                and capacity > 0
+                and ghost.capacity_tokens <= 0
+            ):
+                ghost.bind_capacity(int(capacity), self.page_size)
 
         self._observe_occupancy(available, capacity)
 

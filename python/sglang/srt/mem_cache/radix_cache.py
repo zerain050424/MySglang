@@ -49,7 +49,6 @@ from sglang.srt.mem_cache.base_prefix_cache import (
 from sglang.srt.mem_cache.events import KVCacheEventRecorder
 from sglang.srt.mem_cache.heter_cache.utils import (
     SessionRegistry,
-    SessionType,
     HeterCacheNodeTag,
     session_type_to_node_tag,
 )
@@ -400,14 +399,17 @@ class RadixCache(BasePrefixCache):
             self._hit_recorder = heter.record_hit
 
             self._needs_capacity = True
-            self.force_agentic = heter.force_agentic
             # 会话共享数记录
             self.node_share = heter.node_share
+            # Ghost 容量尽早绑定；mock 场景 allocator 缺席时由 evict() 首个
+            # 非零水位兑底绑定（见 HeterCacheRadixCache.evict）。
+            allocator = self.token_to_kv_pool_allocator
+            if allocator is not None and getattr(allocator, "size", 0):
+                heter.ghost.bind_capacity(int(allocator.size), self.page_size)
         else:
             self.telemetry = None
             self._hit_recorder = None
             self._needs_capacity = False
-            self.force_agentic = False
             self.node_share = None
 
         self.share_on_split = (
@@ -481,6 +483,8 @@ class RadixCache(BasePrefixCache):
             self._s3_fifo.reset()
         if self.node_share is not None:
             self.node_share.reset()
+        if self._heter is not None:
+            self._heter.ghost.reset()
         registry = getattr(self, "session_registry", None)
         if registry is not None:
             registry.clear()
@@ -555,18 +559,10 @@ class RadixCache(BasePrefixCache):
         if len(key) == 0:
             return self._empty_match_result
 
-        # Q_struct 频数按不同请求的数目计入;会话类型另按 session 生命周期累计。
+        # Q_struct 频数按不同请求的数目计入;会话状态另按 session 生命周期累计。
         req = params.req
         rid = getattr(req, "rid", None) if req is not None else None
         session_id = getattr(req, "session_id", None) if req is not None else None
-        if self._heter is not None and session_id:
-            prompt_ids = getattr(req, "origin_input_ids", None)
-            self.session_registry.observe_request( ## 监测请求,进行分类
-                session_id,
-                rid or "",
-                len(prompt_ids) if prompt_ids is not None else len(key),
-                tool_call=getattr(req, "tool_call", None),
-            )
         value, last_node, by_queue = self._match_prefix_helper(
             self.root_node, key, rid, session_id, count_reuse=params.count_reuse
         )
@@ -912,7 +908,6 @@ class RadixCache(BasePrefixCache):
             prefix_len = child.key.match(key, page_size=self.page_size)
             if prefix_len < len(child.key):
                 new_node = self._split_node(child.key, child, prefix_len)
-                self._record_cross_session_hit(session_id, new_node)
                 self._record_node_hit(
                     new_node, access_time, rid, session_id, by_queue,
                     count_reuse=count_reuse,
@@ -922,7 +917,6 @@ class RadixCache(BasePrefixCache):
                 break
             else:
                 value.append(child.value) ## 完全匹配追加全量张量
-                self._record_cross_session_hit(session_id, child)
                 self._record_node_hit(
                     child, access_time, rid, session_id, by_queue,
                     count_reuse=count_reuse,
@@ -934,13 +928,6 @@ class RadixCache(BasePrefixCache):
                     child_key = key.child_key(self.page_size)
 
         return value, node, by_queue
-
-    def _record_cross_session_hit(self, session_id, node: TreeNode) -> None:
-        if self._heter is None or not session_id:
-            return
-        self.session_registry.record_cross_session_hit(
-            session_id, getattr(node, "session_id", None)
-        )
 
     def _record_node_hit(
         self,
@@ -958,7 +945,6 @@ class RadixCache(BasePrefixCache):
                 `node.reuse_count`、才允许改写 `queue_tag`；回扫传 False。
                 `hit_count` 不受影响，仍按上游口径递增（LFU / SLRU 读它）。
         """
-        delta = access_time - node.last_access_time
         node.hit_count += 1
         if count_reuse:
             # 「重读」只数 admission match：一次请求最多 +1，与它自己被写了多少遍
@@ -972,34 +958,24 @@ class RadixCache(BasePrefixCache):
                 node.reuse_cross += 1
         if self.share_on_hit is not None:
             self.share_on_hit(node, session_id)
-        state = (
-            self.session_registry.get(session_id)
-            if self._heter is not None
-            else None
-        )
-        # 队列归属只在「真的有人读到这段前缀」时才可能改写。回扫（count_reuse=False）
-        # 没有会话上下文，session_id is None 会落进下面的 legacy 分支，按 delta<8s
-        # 把节点猜成 QAGENT——而它的标签在 insert 时已按会话类型盖过章，猜出来的
-        # 标签会把 VD 的按队列归因和 queue_order 一起带偏。
-        if count_reuse:
-            if self.force_agentic:
-                node.queue_tag = HeterCacheNodeTag.QAGENT
-            elif node.queue_tag != HeterCacheNodeTag.QSTRUCT:
-                if state is not None and state.session_type == SessionType.STRUCT:
-                    node.queue_tag = HeterCacheNodeTag.QSTRUCT
-                elif (
-                    state is not None
-                    and node.session_id == session_id
-                    and state.session_type in (SessionType.AGENTIC, SessionType.CHAT)
-                ):
-                    node.queue_tag = session_type_to_node_tag(state.session_type)
-                elif state is None or session_id is None or node.session_id is None:
-                    # Preserve legacy behavior outside the session classifier.
-                    node.queue_tag = (
-                        HeterCacheNodeTag.QAGENT
-                        if delta < 8.0
-                        else HeterCacheNodeTag.QCHAT
-                    )
+        # 队列归属只在「真的有人读到这段前缀」时才改写，且仅由复用溯源驱动：
+        # 跨会话命中（含属主不明）升 QSTRUCT；同会话命中升 QPRIVATE 并晋升会话。
+        # 回扫（count_reuse=False）没有会话上下文，不改写标签。
+        if count_reuse and self._heter is not None:
+            owner_sid = getattr(node, "session_id", None)
+            if (
+                session_id is not None
+                and owner_sid is not None
+                and session_id == owner_sid
+            ):
+                if node.queue_tag != HeterCacheNodeTag.QSTRUCT:
+                    node.queue_tag = HeterCacheNodeTag.QPRIVATE
+                # 轮间隔由 touch 按请求流采样，这里只晋升、不重复记 gap。
+                self.session_registry.promote_private(
+                    session_id, gap_s=None, now=access_time
+                )
+            else:
+                node.queue_tag = HeterCacheNodeTag.QSTRUCT
         node.last_access_time = access_time
         if by_queue is not None:
             # 按追认后的 tag 记：occ 账本在下次reconcile也按新 tag 分区，
@@ -1051,6 +1027,8 @@ class RadixCache(BasePrefixCache):
                self.share_on_split(new_node)
            if self._s3_fifo is not None:
                self._s3_fifo.on_split(new_node, child)
+           if self._heter is not None:
+               self._heter.ghost.on_split(new_node, child)
            if self._tlru_bookkeeping:
                new_node._tlru_cached_prefix_len = (
                    new_node.parent._tlru_cached_prefix_len + split_len
@@ -1116,17 +1094,14 @@ class RadixCache(BasePrefixCache):
             new_node.key = key
             new_node.value = value.clone()
             state = self.session_registry.get(session_id)
-            if self.force_agentic:
-                # 直达 agentic 队列
-                new_node.queue_tag = HeterCacheNodeTag.QAGENT
-            else:
-                # 出生标签只看谁创建了这段；跨会话共享的事实由
-                # NodeShareLedger 的共享数账本记录，与标签无关。
-                new_node.queue_tag = (
-                    session_type_to_node_tag(state.session_type)
-                    if state is not None
-                    else HeterCacheNodeTag.QTRANS
-                )
+            # 出生标签只看谁创建了这段：TRANS 会话进 Stage 0（QTRANS），已晋升
+            # PRIVATE 会话的 Turn 2+ 新尾块直通 Stage 1（QPRIVATE）。跨会话共享
+            # 的事实由复用命中（缓存内 / Ghost）追认，不在出生时猜测。
+            new_node.queue_tag = (
+                session_type_to_node_tag(state.session_type)
+                if state is not None
+                else HeterCacheNodeTag.QTRANS
+            )
             new_node.is_decode = (
                 decode_start is not None and total_prefix_length >= decode_start
             )
@@ -1150,12 +1125,41 @@ class RadixCache(BasePrefixCache):
                     cur = cur.parent
 
             if (
-                not self.force_agentic
-                and node is not self.root_node
-                and len(node.children) >= 2
+                self._heter is not None
+                and new_node.queue_tag is HeterCacheNodeTag.QTRANS
             ):
-                # 多请求共用前缀标记QSTRUCT。
-                node.queue_tag = HeterCacheNodeTag.QSTRUCT
+                # Ghost 前缀匹配：Stage 0 淘汰记忆的兜底复用证据。
+                # 命中即按最长连续前缀就地切分，前缀按溯源晋升分流，
+                # 后缀保持 QTRANS 留在 Stage 0。
+                matched, ghost_sid, ghost_ts = self._heter.ghost.match_prefix(
+                    new_node
+                )
+                if matched > 0:
+                    target = new_node
+                    if matched < len(new_node.key):
+                        target = self._split_node(new_node.key, new_node, matched)
+                        self._update_leaf_status(target)
+                    if (
+                        session_id is not None
+                        and ghost_sid is not None
+                        and session_id == ghost_sid
+                    ):
+                        # 同会话 Ghost 命中：升 QPRIVATE、晋升会话、回填实测间隔。
+                        target.queue_tag = HeterCacheNodeTag.QPRIVATE
+                        target.reuse_count += 1
+                        target.reuse_self += 1
+                        self.session_registry.promote_private(
+                            session_id,
+                            gap_s=max(0.0, access_time - ghost_ts),
+                            now=access_time,
+                        )
+                    else:
+                        # 跨会话 Ghost 命中（含属主不明）：升 QSTRUCT 并回填共享证据。
+                        target.queue_tag = HeterCacheNodeTag.QSTRUCT
+                        target.reuse_cross += 1
+                        if self.share_on_hit is not None:
+                            self.share_on_hit(target, ghost_sid)
+                            self.share_on_hit(target, session_id)
             self.evictable_size_ += len(key)
             self._update_leaf_status(node)
             self._update_leaf_status(new_node)

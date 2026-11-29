@@ -100,7 +100,7 @@ def chain_leaf_key(
 
     Stage 1 全树统一定价：
     - struct 队列：以链上最深跨会话共享深度 shared_depth 作锚与证据门；
-    - chat / agentic：锚深 = max(有效 floor, 最深重读深度)；
+    - private：锚深 = max(有效 floor, 最深重读深度)；
     - 证据门 = 链上存在重读节点 或 会话有回访记录；无证据不保护；
     - 锚出口 = 路径上所有会话均已终结时释放罚项。
     """
@@ -189,26 +189,32 @@ class PricedFallback:
         return scales
 
     def _effective_lat(self, node, queue: str, now: float) -> float:
-        """分队列近期性：将闲置时长按队列/会话特征周期归一化到基准尺度 tau_ref。"""
+        """连续时间尺度近期性：闲置时长按队列特征周期归一化到基准尺度 tau_ref。
+
+        - ``private``：τ(n) = clip(median(会话实测轮间隔 gaps), tau_private_min,
+          tau_private_max)，|gaps| >= 1 即生效，无样本回退 tau_ref；
+        - ``struct``：τ(n) = tau_ref · min(struct_share_scale_max, 1 + ln(1+share))，
+          共享度越高时间尺度越长（热模板被更宽容地对待）。
+        """
         raw_lat = float(node.last_access_time)
         if not getattr(self.params, "time_scale_align", True):
             return raw_lat
-        tau_ref = float(getattr(self.params, "tau_ref_s", 120.0))
-        tau_by_queue = getattr(self.params, "tau_by_queue", None) or {}
-        tau_q = float(tau_by_queue.get(queue, tau_ref))
-        tau_n = tau_q
-        if queue != "struct" and self._registry is not None:
+        tau_ref = float(self.params.tau_ref_s)
+        tau_n = tau_ref
+        if queue == "private" and self._registry is not None:
             sid = getattr(node, "session_id", None)
             if sid:
                 st = self._registry.get(sid)
-                if st is not None and len(st.gaps) >= 2:
-                    tau_n = min(3.0 * tau_q, max(0.5 * tau_q, median(st.gaps)))
+                if st is not None and len(st.gaps) >= 1:
+                    tau_n = min(
+                        float(self.params.tau_private_max_s),
+                        max(float(self.params.tau_private_min_s), median(st.gaps)),
+                    )
         elif queue == "struct" and self._share_of is not None:
-            s_max = float(getattr(self.params, "struct_share_scale_max", 1.0))
-            if s_max > 1.0:
-                share = max(0, int(self._share_of(node)))
-                if share > 0:
-                    tau_n = tau_q * min(s_max, 1.0 + math.log1p(share))
+            share = max(0, int(self._share_of(node)))
+            if share > 0:
+                s_max = float(self.params.struct_share_scale_max)
+                tau_n = tau_ref * min(s_max, 1.0 + math.log1p(share))
         elapsed = max(0.0, now - raw_lat)
         return now - (tau_ref / tau_n) * elapsed
 

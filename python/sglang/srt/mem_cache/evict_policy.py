@@ -15,10 +15,10 @@ from sglang.srt.mem_cache.heter_cache.utils import (
     node_num_tokens,
     RegretGateParams,
     SessionRegistry,
-    SessionType,
     ShareParams,
     HeterCacheNodeTag,
 )
+from sglang.srt.mem_cache.heter_cache.ghost import HeterGhostQueue
 from sglang.srt.mem_cache.heter_cache.node_share import NodeShareLedger
 from sglang.srt.mem_cache.heter_cache.override import PricedFallback
 from sglang.srt.mem_cache.heter_cache.regret_gate import RegretGate
@@ -36,10 +36,6 @@ logger = logging.getLogger(__name__)
 
 # 节点口径统一在 heter_cache.utils，避免策略/改写器/指标各算一套。
 _node_num_tokens = node_num_tokens
-
-# 承压判据：可用容量占池容量的比例低于它时，one-shot 豁免窗口收缩到
-# one_shot_idle_pressure_s，快速排空冲刷。
-_PRESSURE_AVAILABLE_RATIO = 0.05
 
 
 class EvictionStrategy(ABC):
@@ -460,18 +456,16 @@ class HeterCacheStrategy(EvictionStrategy):
     def __init__(
         self,
         *,
-        force_agentic: bool = False,
         share: Union[ShareParams, dict, None] = None,
         regret_gate: Union[RegretGateParams, dict, None] = None,
         now: Optional[Callable[[], float]] = None,
     ):
         self._now = now if now is not None else time.monotonic
         self.share = ShareParams.from_any(share)
-        self.force_agentic = bool(force_agentic)
 
-        # 承压态：由缓存层 evict() 每轮经 update_pressure 刷新；
-        # 承压时 one-shot 豁免窗口收缩（见 is_one_shot）。
-        self.under_pressure = False
+        # Ghost Queue：Stage 0 非老化淘汰块的内容指纹兜底，容量由缓存层
+        # 首次拿到 allocator 水位时经 bind_capacity 绑定。
+        self.ghost = HeterGhostQueue(ratio=self.share.ghost_ratio)
 
         self.profiler = HeterProfiler()
         self.telemetry = CacheTelemetry(self.profiler)
@@ -499,17 +493,8 @@ class HeterCacheStrategy(EvictionStrategy):
         self.priced_fallback.use_clock(now)
         self.priced_fallback.bind_registry(self.session_registry)
 
-    def update_pressure(self, available: float, capacity: float) -> bool:
-        """根据最新 allocator 水位刷新承压状态（available / capacity < 5%）。"""
-        self.under_pressure = capacity > 0 and (
-            available / capacity < _PRESSURE_AVAILABLE_RATIO
-        )
-        return self.under_pressure
-
     def node_tag(self, node) -> HeterCacheNodeTag:
-        """返回节点生效标签（含 force_agentic 归并）。"""
-        if self.force_agentic:
-            return HeterCacheNodeTag.QAGENT
+        """返回节点生效标签。"""
         return HeterCacheNodeTag.coerce(getattr(node, "queue_tag", None))
 
     def get_priority(self, node: TreeNode) -> Tuple[int, float, float]:
@@ -559,25 +544,16 @@ class HeterCacheStrategy(EvictionStrategy):
         return life is not None and (self._now() - state.last_active > life)
 
     def is_one_shot(self, node) -> bool:
-        """Purified Stage 0：仅收已确认终结的私有死链与超豁免期的未复用 TRANS 瞬态流。"""
+        """Stage 0：已老化死链 ∪ 未复用的 QTRANS 瞬态节点（无豁免期）。"""
         if self.is_aged(node):
             return True
-        st = self.session_registry.get(getattr(node, "session_id", None))
-        if st is None or getattr(node, "reuse_count", 0) > 0:
+        if self.node_tag(node) is not HeterCacheNodeTag.QTRANS:
             return False
-        idle_s = (
-            self.share.one_shot_idle_pressure_s
-            if self.under_pressure
-            else self.share.one_shot_idle_s
-        )
-        anchor = max(st.last_active, getattr(node, "last_access_time", 0.0))
-        if self._now() - anchor < idle_s:
+        if getattr(node, "reuse_count", 0) > 0 or getattr(node, "reuse_cross", 0) > 0:
             return False
         if self.node_share.share_of(node) >= self.node_share.share_min:
             return False
-        if self.share.one_shot_include_struct:
-            return st.session_type in (SessionType.TRANS, SessionType.STRUCT)
-        return st.session_type is SessionType.TRANS
+        return True
 
     def one_shot_key(self, node) -> tuple:
         """One-shot 带内淘汰排序：老化节点最优先，其余按访问时间升序。"""
@@ -594,12 +570,24 @@ class HeterCacheStrategy(EvictionStrategy):
         )
 
     def record_evict(self, node) -> None:
-        """记录节点淘汰；老化节点的共享账本扣减与遥测事件。"""
+        """记录节点淘汰；非老化 Stage 0 块写入 Ghost，老化节点扣共享账本。
+
+        Ghost 写入依赖完整父链计算前缀哈希，必须早于 ``_delete_leaf``——
+        本方法在 ``_release_node`` 中最先调用，时序天然满足。
+        """
         tokens = _node_num_tokens(node)
         tag = self.node_tag(node)
         one_shot = self.is_one_shot(node)
-        if one_shot and self.is_aged(node):
-            self.node_share.on_aged_evict(tokens)
+        if one_shot:
+            if self.is_aged(node):
+                self.node_share.on_aged_evict(tokens)
+            else:
+                # 未老化的 Stage 0 淘汰块：写入 Ghost 兜底失忆循环。
+                self.ghost.record_evict(
+                    node,
+                    getattr(node, "session_id", None),
+                    float(getattr(node, "last_access_time", self._now())),
+                )
         self.telemetry.on_evict(
             node_id=id(node), tag=tag, tokens=tokens, one_shot=one_shot
         )

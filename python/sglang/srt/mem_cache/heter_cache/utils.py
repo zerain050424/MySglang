@@ -14,31 +14,24 @@
 实例共享，因此 ``clear()`` 是全局语义（这正是 ``/flush_cache`` 需要的）。
 """
 
-import math
 import zlib
 import dataclasses
 import enum
 import logging
 import os
-import math
 import time
-from functools import lru_cache
-from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple, Union
-
-# SPDX-License-Identifier: Apache-2.0
-from enum import Enum
+from typing import Callable, Dict, List, Optional
 
 class SessionType(str, enum.Enum):
-    """会话级分类结果，由 ``SessionRegistry._classify`` 依据轮数/工具调用/间隔推出。
+    """会话级分类：只剩「还没证明过自己会被重读」与「同会话复用已兑现」两态。
 
-    与节点标签分属两层：一个 TRANS 会话插入的片段后来可能被多会话复用，
-    那时标签仍是 QTRANS，但已不该算 one-shot。
+    会话出生在 TRANS；首次同会话复用（缓存内命中或 Ghost 命中）时由
+    ``SessionRegistry.promote_private`` 晋升为 PRIVATE，此后 Turn 2+ 的新追加
+    尾块直通 Stage 1。跨会话复用不晋升会话，只改写被命中节点的标签。
     """
 
     TRANS = "trans"
-    STRUCT = "struct"
-    CHAT = "chat"
-    AGENTIC = "agentic"
+    PRIVATE = "private"
 
 
 class HeterCacheNodeTag(str, enum.Enum):
@@ -54,22 +47,21 @@ class HeterCacheNodeTag(str, enum.Enum):
 
     QTRANS = "qtrans"
     QSTRUCT = "qstruct"
-    QAGENT = "qagent"
-    QCHAT = "qchat"
+    QPRIVATE = "qprivate"
 
     @classmethod
     def coerce(cls, tag) -> "HeterCacheNodeTag":
-        """把节点上的原始值收敛成枚举；缺失/未知按多轮 chat 处理。
+        """把节点上的原始值收敛成枚举；缺失/未知按 private 处理。
 
-        回落到 chat 而不是 QTRANS：QTRANS 会被排进 one-shot 带直接清掉，
-        多轮归类最多是多留一段时间。
+        回落到 QPRIVATE 而不是 QTRANS：QTRANS 会被排进 one-shot 带直接清掉，
+        未知节点按 Stage 1 定价最多是多留一段时间。
         """
         if isinstance(tag, cls):
             return tag
         try:
             return cls(tag)
         except (ValueError, TypeError):
-            return cls.QCHAT
+            return cls.QPRIVATE
 
     @property
     def queue_name(self) -> str:
@@ -84,16 +76,11 @@ class HeterCacheNodeTag(str, enum.Enum):
     def from_queue(cls, name) -> "HeterCacheNodeTag | None":
         """队列名反查枚举；没有对应关系时返回 None。
 
-        反向表包含全部四项（含 ``QTRANS`` ↔ ``random``），因此与旧的"队列名
+        反向表包含全部三项（含 ``QTRANS`` ↔ ``trans``），因此与旧的"队列名
         等于字符串"判定逐字等价。仲裁层只会传入 ``VALUE_QUEUES`` 里的三个
         名字，其余名字走 None 分支。
         """
         return _QUEUE_TO_TAG.get(name)
-
-    @property
-    def reuse_config(self) -> Optional[Tuple[float, float]]:
-        """复用间隔的 lognormal 参数 ``(mu, sigma)``；无时间维度时返回 None。"""
-        return _REUSE_CONFIG.get(self)
 
 
 def session_bloom_bits(session_id) -> int:
@@ -128,14 +115,13 @@ SESSION_SHARE_MAX = 255
 def session_type_to_node_tag(session_type: SessionType) -> HeterCacheNodeTag:
     """把会话分类结果映射成“新写入 KV 该归哪个队列”的标签。
 
-    只在节点出生时使用：出生标签回答“谁创建了这段”，之后的复用事实由共享数
-    账本记录，不回写标签。
+    只在节点出生时使用：TRANS 会话的新节点进 Stage 0（QTRANS），已晋升
+    PRIVATE 会话的 Turn 2+ 新尾块直通 Stage 1（QPRIVATE）。QSTRUCT 不出现在
+    出生标签里——跨会话共享只能由复用事实（缓存内命中 / Ghost 命中）追认。
     """
     return {
         SessionType.TRANS: HeterCacheNodeTag.QTRANS,
-        SessionType.STRUCT: HeterCacheNodeTag.QSTRUCT,
-        SessionType.AGENTIC: HeterCacheNodeTag.QAGENT,
-        SessionType.CHAT: HeterCacheNodeTag.QCHAT,
+        SessionType.PRIVATE: HeterCacheNodeTag.QPRIVATE,
     }[session_type]
 
 
@@ -187,42 +173,33 @@ def _coerce_params(cls, value, *, name: str):
 # 跨会话模板的共享会话数阈值。
 DEFAULT_SHARE_MIN = 2
 
-# 一次性带的时间豁免窗口（秒）：新写入的 TRANS 节点在豁免期内不进 one-shot 带；
-# 承压（available/capacity < 5%）时收缩至 ONE_SHOT_IDLE_PRESSURE_S 快速排空冲刷。
-ONE_SHOT_IDLE_S = 20.0
-ONE_SHOT_IDLE_PRESSURE_S = 3.0
-
-# 队内复用分的预测窗口 H（秒）：P(reuse in (a, a+H] | not reused by a)。
-DEFAULT_REUSE_WINDOW_S = 90.0
-
 # 按生效标签的老化阈值（秒）：0 表示不按固定墙钟 TTL 老化。
-# W1-NEW / HeterCache-TTFT：struct 默认 0（交由 Stage 1 按 shared_depth 平滑比价）。
+# 默认 ageing_mode="session_life" 下只有 struct 走固定 TTL（需先达到共享阈值），
+# trans/private 交由会话寿命判定。
 DEFAULT_AGEING_TTL_S = {
-    "struct": 0.0,
-    "chat": 300.0,
-    "agentic": 300.0,
-    "random": 0.0,
+    "trans": 0.0,
+    "struct": 3600.0,
+    "private": 1800.0,
 }
 
 
 @dataclasses.dataclass
 class ShareParams:
-    """共享会话数阈值与 Purified Stage 0 老化/豁免参数。"""
+    """共享会话数阈值、Stage 0 老化参数与 Ghost Queue 容量比。"""
 
     share_min: int = DEFAULT_SHARE_MIN
     ageing_ttl_s: Dict[str, float] = dataclasses.field(
         default_factory=lambda: dict(DEFAULT_AGEING_TTL_S)
     )
-    # 老化判据：W1-NEW 默认 "session_life"（仅终结后的私有残链进 Stage 0，
-    # 保守参数 k=4.0, min_s=180s, min_gaps=3 防误杀长间隔活跃 chat）。
+    # 老化判据：默认 "session_life"（仅终结后的私有残链进 Stage 0，
+    # 保守参数 k=4.0, min_s=180s, min_gaps=3 防误杀长间隔活跃会话）。
     ageing_mode: str = "session_life"
     session_ttl_k: float = 4.0
     session_ttl_min_s: float = 180.0
     session_ttl_max_s: float = 1800.0
     session_ttl_min_gaps: int = 3
-    one_shot_idle_s: float = ONE_SHOT_IDLE_S
-    one_shot_idle_pressure_s: float = ONE_SHOT_IDLE_PRESSURE_S
-    one_shot_include_struct: bool = False
+    # Ghost Queue 容量 = ghost_ratio × 缓存 token 容量。
+    ghost_ratio: float = 1.0
 
     def __post_init__(self):
         if self.share_min < 2:
@@ -252,11 +229,9 @@ class ShareParams:
             raise ValueError(
                 f"share.session_ttl_min_gaps must be >= 1, got {self.session_ttl_min_gaps}"
             )
-        if self.one_shot_idle_s < 0:
-            raise ValueError(f"share.one_shot_idle_s must be >= 0, got {self.one_shot_idle_s}")
-        if self.one_shot_idle_pressure_s < 0:
+        if self.ghost_ratio < 0.0:
             raise ValueError(
-                f"share.one_shot_idle_pressure_s must be >= 0, got {self.one_shot_idle_pressure_s}"
+                f"share.ghost_ratio must be >= 0.0, got {self.ghost_ratio}"
             )
         merged = {**DEFAULT_AGEING_TTL_S, **self.ageing_ttl_s}
         for queue, ttl in merged.items():
@@ -308,19 +283,21 @@ class RegretGateParams:
     context: int = 16
     floor_tokens: int = 8192
     floor_by_queue: Dict[str, int] = dataclasses.field(
-        default_factory=lambda: {"struct": 0, "agentic": 8192, "chat": 8192}
+        default_factory=lambda: {"struct": 0, "private": 8192}
     )
     weight: float = 0.02
     beta: float = 1.0
     scale_max: float = 4.0
     tail_recompute_min: int = 2048
     time_scale_align: bool = True
+    # Stage 1 连续时间尺度：QPRIVATE 按会话实测轮间隔中位数 clip 到
+    # [tau_private_min_s, tau_private_max_s]；QSTRUCT 按共享度对数加成
+    # tau_ref * min(struct_share_scale_max, 1 + ln(1 + share))。
     tau_ref_s: float = 120.0
-    tau_by_queue: Dict[str, float] = dataclasses.field(
-        default_factory=lambda: {"chat": 120.0, "agentic": 15.0, "struct": 120.0}
-    )
+    tau_private_min_s: float = 7.5
+    tau_private_max_s: float = 360.0
     min_gaps: int = 1
-    struct_share_scale_max: float = 1.0
+    struct_share_scale_max: float = 4.0
 
     def __post_init__(self):
         if self.window_s <= 0:
@@ -356,6 +333,11 @@ class RegretGateParams:
             )
         if self.tau_ref_s <= 0:
             raise ValueError(f"regret_gate.tau_ref_s must be > 0, got {self.tau_ref_s}")
+        if not (0 < self.tau_private_min_s <= self.tau_private_max_s):
+            raise ValueError(
+                "regret_gate.tau_private_min_s must be in (0, tau_private_max_s], "
+                f"got {self.tau_private_min_s} > {self.tau_private_max_s}"
+            )
         if self.min_gaps < 1:
             raise ValueError(
                 f"regret_gate.min_gaps must be >= 1, got {self.min_gaps}"
@@ -364,20 +346,13 @@ class RegretGateParams:
             raise ValueError(
                 f"regret_gate.struct_share_scale_max must be >= 1.0, got {self.struct_share_scale_max}"
             )
-        merged_floors = {"struct": 0, "agentic": 8192, "chat": 8192}
+        merged_floors = {"struct": 0, "private": 8192}
         if self.floor_by_queue:
             for q, fl in self.floor_by_queue.items():
                 if fl < 0:
                     raise ValueError(f"regret_gate.floor_by_queue[{q!r}] must be >= 0, got {fl}")
                 merged_floors[q] = int(fl)
         self.floor_by_queue = merged_floors
-        merged_tau = {"chat": 120.0, "agentic": 15.0, "struct": 120.0}
-        if self.tau_by_queue:
-            for q, tv in self.tau_by_queue.items():
-                if tv <= 0:
-                    raise ValueError(f"regret_gate.tau_by_queue[{q!r}] must be > 0, got {tv}")
-                merged_tau[q] = float(tv)
-        self.tau_by_queue = merged_tau
 
     @classmethod
     def from_any(cls, value=None) -> "RegretGateParams":
@@ -387,23 +362,9 @@ class RegretGateParams:
         return dataclasses.asdict(self)
 
 
-# 参与跨队列仲裁的三级队列。`random` 不在此列：它整行都是 one-shot，
+# 参与跨队列仲裁的队列。`trans` 不在此列：它整行都是 one-shot，
 # 在 Stage 0 就被清掉，永远不会计入 VD 账本。
-VALUE_QUEUES = ("struct", "agentic", "chat")
-
-@lru_cache(maxsize=8)
-def _cached_lognorm_params(mu: float, sigma: float):
-    """缓存 lognormal 的派生常数。"""
-    return mu, sigma, sigma * math.sqrt(2.0)
-
-
-def _cached_lognorm_cdf(x: float, mu: float, sigma: float) -> float:
-    """lognormal CDF（erf 近似）；x <= 0 时返回 0 避免 log(0)。"""
-    if x <= 0:
-        return 0.0
-    mu, sigma, denom = _cached_lognorm_params(mu, sigma)
-    z = (math.log(x) - mu) / denom
-    return 0.5 * (1.0 + math.erf(z))
+VALUE_QUEUES = ("struct", "private")
 
 
 def median(values: List[float]) -> float:
@@ -415,43 +376,18 @@ def median(values: List[float]) -> float:
     return (ordered[mid - 1] + ordered[mid]) / 2.0
 
 
-def reuse_window_probability(
-    elapsed_s: float, horizon_s: float, mu: float, sigma: float
-) -> float:
-    """P(reuse in (elapsed, elapsed+horizon] | not reused by elapsed)."""
-    elapsed_s = max(float(elapsed_s), 0.0)
-    survived = 1.0 - _cached_lognorm_cdf(elapsed_s, mu, sigma)
-    if survived <= 0.0:
-        return 0.0
-    survived_after = 1.0 - _cached_lognorm_cdf(elapsed_s + horizon_s, mu, sigma)
-    return max(0.0, 1.0 - survived_after / survived)
-
-
-# 多轮任务的复用间隔分布参数 (mu, sigma)，lognormal。
-_REUSE_CONFIG = {
-    HeterCacheNodeTag.QCHAT: (4.77, 1.279),
-    HeterCacheNodeTag.QAGENT: (1.81, 1.092),
-}
-
 # 节点标签到队列名映射
 _QUEUE_NAME = {
-    HeterCacheNodeTag.QCHAT: "chat",
-    HeterCacheNodeTag.QAGENT: "agentic",
+    HeterCacheNodeTag.QTRANS: "trans",
     HeterCacheNodeTag.QSTRUCT: "struct",
-    HeterCacheNodeTag.QTRANS: "random",
+    HeterCacheNodeTag.QPRIVATE: "private",
 }
 _QUEUE_TO_TAG = {name: tag for tag, name in _QUEUE_NAME.items()}
 
 
-def reuse_interval_median(tag: HeterCacheNodeTag) -> Optional[float]:
-    """复用间隔的 lognormal 中位数 T50 = e^mu；无时间维度时返回 None。"""
-    cfg = tag.reuse_config
-    return None if cfg is None else math.exp(cfg[0])
-
-
-# profile 的四列，顺序即打印顺序。
-# random 不参与跨队列仲裁：它整行都是 one-shot，在阶段 0 就被清掉。
-QUEUE_NAMES = ("chat", "agentic", "struct", "random")
+# profile 的三列，顺序即打印顺序。
+# trans 不参与跨队列仲裁：它整行都是 one-shot，在 Stage 0 就被清掉。
+QUEUE_NAMES = ("trans", "struct", "private")
 
 
 
@@ -464,15 +400,12 @@ def node_num_tokens(node) -> int:
 
 @dataclasses.dataclass
 class SessionState:
-    """单条会话的 KV 记账 + 分类证据。
+    """单条会话的 KV 记账 + 复用证据。
     * KV记录：L（最近一次 prompt 长度）与d（当前缺口）。d只在
       两处变化——会话自己的请求写入时归零、其节点被删时累加
       两者只用于观测（summary 的d_sum/d_p50/d_max 与告警），不参与选点。
-    * 分类依据：classifier_gaps/turn_count/tool_call_count/
-      cross_session_shared，只用于推session_type。
-
-    分开的原因是：分类器改一次阈值就会把历史replay的分类结果改掉，如果两者
-    共用gaps，连带会把 KV 缺口的口径也改掉。
+    * 复用证据：gaps（实测轮间隔滑窗）与 session_type（TRANS/PRIVATE），
+      由 touch（请求流）与 promote_private（同会话复用命中）共同维护。
 
     Attributes:
         L: 最近一次请求的 prompt 长度（token）。
@@ -490,15 +423,7 @@ class SessionState:
     gaps: List[float] = dataclasses.field(default_factory=list)
     attached: int = 0           # 累计挂到该会话名下的 token 数（调试用）
     charged: int = 0            # 累计被删的 token 数（调试用）
-    turn_count: int = 0
-    tool_call_count: int = 0
-    cross_session_shared: bool = False
     session_type: SessionType = SessionType.TRANS
-    first_context_len: int = 0
-    latest_context_len: int = 0
-    classifier_gaps: List[float] = dataclasses.field(default_factory=list)
-    classifier_last_rid: str = ""
-    classifier_last_request_start: Optional[float] = None
 
 
 logger = logging.getLogger(__name__)
@@ -676,15 +601,14 @@ def _probe_from_env() -> Optional[SessionProbe]:
     )
 
 class SessionRegistry:
-    """会话KV缺口统计：维护 KV Cache 缺口（d/L 记录）并在线推断会话负载类型。
+    """会话KV缺口统计：维护 KV Cache 缺口（d/L 记录）与同会话复用晋升。
 
     职责边界：
-    - observe_request / record_cross_session_hit：提取特征更新分类（TRANS/STRUCT/AGENTIC/CHAT）。
+    - promote_private：同会话复用（缓存内命中 / Ghost 命中）触发晋升 PRIVATE。
     - touch / charge / attach：维护 KV 节点增删及缺失（d/L）。
 
-
     设计约束：
-    1. 进程级单例：多 cache 实例通过 global_instance() 共享同一份状态，防止分类器与调度层策略出现分歧。
+    1. 进程级单例：多 cache 实例通过 global_instance() 共享同一份状态。
     2. 无锁安全：所有入口严格限定在调度主线程（match / insert / evict）执行，禁止跨线程并发。
     3. 鸭子类型：仅读取 node.session_id 与 node.value，与底层 Radix 树实现解耦。
     """
@@ -709,10 +633,6 @@ class SessionRegistry:
 
     GAP_WINDOW = 8          # 轮间间隔滑动窗口大小（采样最近 8 次）
     SWEEP_EVERY = 256       # 惰性回收周期：每 N 次 touch 触发一次 sweep
-    # 判定「多轮」的最小 turn 阈值；低于该值归为 TRANS/STRUCT。
-    MULTI_TURN_MIN = 2
-    GAP_SPLIT_S = 15.0      # Agent 与 Chat 的间隔判定临界值（秒）
-    AGENTIC_CONTEXT_GROWTH_TOKENS = 1500  # 边界兜底：判定上下文持续暴涨的 token 阈值
 
     def __init__(
         self,
@@ -761,74 +681,35 @@ class SessionRegistry:
     def __len__(self) -> int:
         return len(self._sessions)
 
-    # ---- 特征提取与分类 ----
     def _get_or_create(self, session_id: str) -> SessionState:
         st = self._sessions.get(session_id)
         if st is None:
             st = self._sessions[session_id] = SessionState(session_id=session_id)
         return st
 
-    def observe_request(
+    def promote_private(
         self,
         session_id: Optional[str],
-        rid: str = "",
-        prompt_len: int = 0,
-        *,
-        tool_call=None,
+        gap_s: Optional[float] = None,
         now: Optional[float] = None,
     ) -> Optional[SessionState]:
-        """记录请求特征并刷新分类，基于 rid 去重以规避 chunked prefill 重入。"""
+        """同会话复用（缓存内或 Ghost 命中）触发：晋升会话为 PRIVATE 并写入实测间隔。
+
+        gap 只从 Ghost 路径传入（只有它知道被淘汰内容的最后访问时刻）；
+        缓存内命中不传 gap——该请求的轮间隔由 touch 按请求流正常采样，
+        避免同一轮重复记两次。
+        """
         if not session_id:
             return None
-        now = self._now() if now is None else now
         st = self._get_or_create(session_id)
-        if rid and rid == st.classifier_last_rid:
-            return st
-
-        if st.classifier_last_request_start is None:
-            st.first_context_len = prompt_len
-        else:
-            st.classifier_gaps.append(max(0.0, now - st.classifier_last_request_start))
-            if len(st.classifier_gaps) > self.GAP_WINDOW:
-                del st.classifier_gaps[0]
-        st.turn_count += 1
-        st.tool_call_count += int(bool(tool_call))
-        st.latest_context_len = prompt_len
-        st.classifier_last_request_start = now
-        st.classifier_last_rid = rid
-        st.session_type = self._classify(st)
+        st.session_type = SessionType.PRIVATE
+        if gap_s is not None and gap_s >= 0.0:
+            st.gaps.append(float(gap_s))
+            if len(st.gaps) > self.GAP_WINDOW:
+                del st.gaps[0]
+        if now is not None:
+            st.last_active = max(st.last_active, float(now))
         return st
-
-    def record_cross_session_hit(
-        self, session_id: Optional[str], owner_session_id: Optional[str]
-    ) -> Optional[SessionState]:
-        """标记跨会话命中，用于将单轮共享前缀会话归为 STRUCT。"""
-        if not session_id or not owner_session_id or session_id == owner_session_id:
-            return self.get(session_id)
-        st = self._get_or_create(session_id)
-        st.cross_session_shared = True
-        st.session_type = self._classify(st)
-        return st
-
-    @classmethod
-    def _classify(cls, state: SessionState) -> SessionType:
-        """会话类型决策树：轮数 -> 工具调用 -> 交互间隔中位数 -> 上下文膨胀量。"""
-        if state.turn_count < cls.MULTI_TURN_MIN:
-            return SessionType.STRUCT if state.cross_session_shared else SessionType.TRANS
-        if state.tool_call_count:
-            return SessionType.AGENTIC
-        if state.classifier_gaps:
-            median_gap = median(state.classifier_gaps)
-            if median_gap < cls.GAP_SPLIT_S:
-                return SessionType.AGENTIC
-            if median_gap > cls.GAP_SPLIT_S:
-                return SessionType.CHAT
-        growth = state.latest_context_len - state.first_context_len
-        return (
-            SessionType.AGENTIC
-            if growth >= cls.AGENTIC_CONTEXT_GROWTH_TOKENS
-            else SessionType.CHAT
-        )
 
     # ---- 缓存水位与缺口记账 ----
     def touch(
