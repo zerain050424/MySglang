@@ -59,7 +59,7 @@ class HeterProfiler:
         )
 
     def record_evict(self, queue, tokens, one_shot):
-        """one-shot 淘汰量单记标量；random 整行 one-shot。"""
+        """one-shot 淘汰量单记标量；trans 整行 one-shot。"""
         self._total_evicted_tokens[queue] = (
             self._total_evicted_tokens.get(queue, 0.0) + tokens
         )
@@ -91,11 +91,11 @@ class HeterProfiler:
         字段含义：
           hit / evicted : 累计命中 / 淘汰 token，按队列（与 occ 同口径，可比较）
           occ           : 该队列的全部驻留 token（含 response 段）；
-                          `occ(-N)` 后缀 = 其中 one-shot 部分（random 整行、
+                          `occ(-N)` 后缀 = 其中 one-shot 部分（trans 整行、
                           struct 的 response 段）
 
         Σocc == schedulable + Σone_shot。
-        多轮负载的 one_shot 恒为 0，不打印后缀；random 整行 one-shot。
+        多轮负载的 one_shot 恒为 0，不打印后缀；trans 整行 one-shot。
         """
         from sglang.srt.mem_cache.heter_cache.utils import QUEUE_NAMES
         lines = ["  queue              hit     evicted             occ"]

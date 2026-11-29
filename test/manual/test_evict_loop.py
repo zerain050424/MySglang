@@ -10,8 +10,8 @@ torch 的依赖，只加载 `heter_cache/radix_cache.py` 本体，再挂一棵�
    （历史 bug：复用上一轮 victim → 二次 `free_segment` + `_delete_leaf` 断言失败）。
 3. **one-shot 永远先走**：Stage 0 硬优先于 Stage 1 定价。
 4. **Stage 1 定价键生效**：同形状候选按 (eff_lat, -remain, id) 取最便宜。
-5. **under_pressure 闭环**：evict() 把 allocator 水位推进策略，
-   TRANS 豁免窗口从 20s 收缩到 3s。
+5. **Ghost 容量绑定**：evict() 首次拿到非零 allocator 水位时，把
+   capacity × ghost_ratio 绑进 strategy.ghost（capacity_tokens 由 0 变为非零）。
 
     python test/manual/test_evict_loop.py
 """
@@ -124,6 +124,7 @@ class FakeNode:
         )
         self.hit_count = 0
         self.reuse_count = 0
+        self.reuse_cross = 0
         self.is_decode = is_decode
         self.parent = None
         self.children = {}
@@ -136,7 +137,7 @@ class FakeNode:
 
 
 class FakeAllocator:
-    """容量恒为 1000 的假分配器：update_pressure 需要 size/available_size。"""
+    """容量恒为 1000 的假分配器：evict() 需要 size/available_size 来定 Ghost 容量。"""
 
     size = 1000
 
@@ -157,13 +158,19 @@ class FakeEvents:
 
 
 class FakeRadixKey:
-    """供 TreeNode.key.child_key() 调用（_delete_leaf 里用）。"""
+    """供 TreeNode.key 的轻量替身：child_key 给 _delete_leaf 用，
+    token_ids 给 Ghost 的内容指纹哈希（record_evict）用。"""
 
     def __init__(self, node):
         self._node = node
+        key = node.key
+        self.token_ids = list(key) if isinstance(key, list) else [0] * len(node.value)
 
     def child_key(self, page_size):
         return self._node.ckey
+
+    def __len__(self):
+        return len(self.token_ids)
 
 
 def make_cache(cache_cls, strategy, nodes, available=800):
@@ -178,7 +185,6 @@ def make_cache(cache_cls, strategy, nodes, available=800):
     cache.page_size = 1
     cache.evictable_size_ = 0
     cache._hit_recorder = None
-    cache.force_agentic = False
     # 后悔率账本归驱动层持有（__init__ 装配）；假缓存不启用，
     # 但字段必须在，否则 evict() 里的 stamp 钩子会 AttributeError。
     cache._regret = None
@@ -223,8 +229,9 @@ def _update_eviction_metrics(self, num_evicted, start_time):
 def _bootstrap():
     _install_stubs()
     _load("sglang.srt.mem_cache.heter_cache.utils", f"{_HC}/utils.py")
-    # evict_policy 直接依赖 selector 与 bench_bridge（观测装配）：
-    # 这两者必须先于它装载，否则包路径被 stub 掉后无法按名解析。
+    # evict_policy 直接依赖 selector / ghost / bench_bridge（观测装配）等
+    # 子模块：它们必须先于它装载，否则包路径被 stub 掉后无法按名解析。
+    _load("sglang.srt.mem_cache.heter_cache.ghost", f"{_HC}/ghost.py")
     _load("sglang.srt.mem_cache.heter_cache.selector", f"{_HC}/selector.py")
     _load("sglang.srt.mem_cache.heter_cache.bench_bridge", f"{_HC}/bench_bridge.py")
     _load("sglang.srt.mem_cache.heter_cache.node_share", f"{_HC}/node_share.py")
@@ -258,9 +265,9 @@ def test_no_one_shot_leaves_does_not_crash(ep, shc, base):
     """历史 P0：没有 one-shot 叶子时 victim 曾是 None / 陈旧节点。"""
     print("[1] no one-shot leaves: Stage 1 priced path still yields a victim")
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
-    st = _strategy(ep, {"a1": hu.SessionType.AGENTIC})
+    st = _strategy(ep, {"a1": hu.SessionType.PRIVATE})
     nodes = [
-        FakeNode("a1", hu.HeterCacheNodeTag.QAGENT, tokens=t)
+        FakeNode("a1", hu.HeterCacheNodeTag.QPRIVATE, tokens=t)
         for t in (16, 32, 48)
     ]
     cache = make_cache(shc.HeterCacheRadixCache, st, nodes)
@@ -274,7 +281,7 @@ def test_no_one_shot_leaves_does_not_crash(ep, shc, base):
     check(len(cache.deleted) == 3, f"all leaves evicted, got {len(cache.deleted)}")
     check(result.num_tokens_evicted == 96,
           f"released tokens, got {result.num_tokens_evicted}")
-    check(st.profiler._victim_sources.get("priced:agentic", 0) == 96,
+    check(st.profiler._victim_sources.get("priced:private", 0) == 96,
           f"all 96 tokens must come from Stage 1 priced, got {st.profiler._victim_sources}")
     check(not st.profiler._victim_sources.get("one_shot"),
           "no one-shot band should have been used")
@@ -284,9 +291,9 @@ def test_victim_not_reused_across_rounds(ep, shc, base):
     """历史 P0：第二轮复用上一轮已删节点 → 二次释放 / 断言失败。"""
     print("[2] victim must be recomputed every round (no double delete)")
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
-    st = _strategy(ep, {"a1": hu.SessionType.AGENTIC})
+    st = _strategy(ep, {"a1": hu.SessionType.PRIVATE})
     nodes = [
-        FakeNode("a1", hu.HeterCacheNodeTag.QAGENT, tokens=16) for _ in range(4)
+        FakeNode("a1", hu.HeterCacheNodeTag.QPRIVATE, tokens=16) for _ in range(4)
     ]
     cache = make_cache(shc.HeterCacheRadixCache, st, nodes)
 
@@ -310,21 +317,22 @@ def test_one_shot_band_first(ep, shc, base):
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
     st = _strategy(
         ep,
-        {"t1": hu.SessionType.TRANS, "s1": hu.SessionType.STRUCT},
+        {"t1": hu.SessionType.TRANS, "s1": hu.SessionType.PRIVATE},
     )
-    # 一个未共享的 TRANS 节点（one-shot） + 一个共享的 STRUCT 节点（受保护）
+    # 两个未复用的 QTRANS 节点（无豁免期，出生即 one-shot）+ 一个共享的
+    # QSTRUCT 节点（受保护）
     shallow = FakeNode(
         "t1", hu.HeterCacheNodeTag.QTRANS, tokens=16, abs_start=0, last_access=1.0
     )
     deep = FakeNode(
         "t1", hu.HeterCacheNodeTag.QTRANS, tokens=16, abs_start=256, last_access=2.0
     )
-    # 共享模板必须“新鲜”，否则默认 600s 老化会把它降级成 one-shot。
+    # 共享模板必须"新鲜"，否则 struct 老化 TTL 会把它降级成 one-shot。
     shared = FakeNode(
         "s1", hu.HeterCacheNodeTag.QSTRUCT, tokens=16, abs_start=0,
         last_access=time.monotonic())
     _seed_share(st, shared, st.node_share.share_min)
-    check(st.is_one_shot(deep) is True, "sanity: trans node is one-shot")
+    check(st.is_one_shot(deep) is True, "sanity: unused trans node is one-shot")
     check(st.is_one_shot(shared) is False, "sanity: shared struct is protected")
 
     cache = make_cache(shc.HeterCacheRadixCache, st, [shallow, deep, shared])
@@ -341,7 +349,7 @@ def test_stage1_priced_picks_cheapest(ep, shc, base):
     """只有受保护的 struct 叶子时，Stage 1 按 (eff_lat, -remain, id) 挑最便宜的那片。"""
     print("[4] Stage 1 priced: LRU-oldest protected struct leaf goes first")
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
-    st = _strategy(ep, {"s1": hu.SessionType.STRUCT})
+    st = _strategy(ep, {"s1": hu.SessionType.PRIVATE})
     thr = st.node_share.share_min
     now = time.monotonic()
     old = FakeNode("s1", hu.HeterCacheNodeTag.QSTRUCT, tokens=16, last_access=now - 100)
@@ -378,7 +386,7 @@ def test_aged_struct_prefix_not_cascaded(ep, shc, base):
     """
     print("[6] aged struct prefix survives; kids are evicted one per round")
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
-    st = _strategy(ep, {"s1": hu.SessionType.STRUCT}, ageing_ttl_s={"struct": 120})
+    st = _strategy(ep, {"s1": hu.SessionType.PRIVATE}, ageing_ttl_s={"struct": 120})
     now = time.monotonic()
     prefix = FakeNode(
         "s1", hu.HeterCacheNodeTag.QSTRUCT, tokens=32, last_access=now - 700)
@@ -414,25 +422,28 @@ def test_aged_struct_prefix_not_cascaded(ep, shc, base):
           f"children={list(prefix.children)}, deleted={cache.deleted}")
 
 
-def test_under_pressure_shrinks_one_shot_idle(ep, shc, base):
-    """承压闭环：evict() 刷新 under_pressure，TRANS 豁免窗口从 20s 收缩到 3s。"""
-    print("[7] under_pressure shrinks the TRANS idle exemption window")
+def test_ghost_capacity_bound_on_first_evict(ep, shc, base):
+    """Ghost 容量绑定：evict() 首次拿到非零 allocator 水位时，
+    把 capacity × ghost_ratio 绑进 strategy.ghost（此前 capacity_tokens 恒 0，
+    Ghost 静默不写入）。"""
+    print("[7] first evict with a non-zero capacity binds ghost capacity")
     hu = sys.modules["sglang.srt.mem_cache.heter_cache.utils"]
     st = _strategy(ep, {"t1": hu.SessionType.TRANS})
-    now = time.monotonic()
-    node = FakeNode("t1", hu.HeterCacheNodeTag.QTRANS, tokens=16,
-                    last_access=now - 5.0)
-    check(st.under_pressure is False, "precondition: not under pressure")
-    check(st.is_one_shot(node) is False, "常态 5s < 20s 豁免期内不进 one_shot")
+    node = FakeNode(
+        "t1", hu.HeterCacheNodeTag.QTRANS, tokens=16, last_access=time.monotonic()
+    )
+    check(st.ghost.capacity_tokens == 0,
+          f"precondition: ghost capacity unbound, got {st.ghost.capacity_tokens}")
 
-    # available / capacity = 10 / 1000 = 1% < 5% → 承压
-    cache = make_cache(shc.HeterCacheRadixCache, st, [node], available=10)
+    cache = make_cache(shc.HeterCacheRadixCache, st, [node], available=800)
     cache.evict(base.EvictParams(num_tokens=16))
 
-    check(st.under_pressure is True,
-          "evict() 应把 allocator 水位推进 strategy.under_pressure")
+    expected = int(cache.token_to_kv_pool_allocator.size * st.share.ghost_ratio)
+    check(st.ghost.capacity_tokens == expected,
+          f"evict() 应把 allocator 容量绑进 ghost，got {st.ghost.capacity_tokens}, "
+          f"want {expected}")
     check(cache.deleted == [node],
-          f"承压态 5s >= 3s，TRANS 立即进 one_shot 被清, got {cache.deleted}")
+          f"unused QTRANS node is one-shot and must be evicted, got {cache.deleted}")
     check(st.profiler._victim_sources.get("one_shot") == 16,
           f"source must be 'one_shot', got {st.profiler._victim_sources}")
 
@@ -446,7 +457,7 @@ def main():
         test_stage1_priced_picks_cheapest,
         test_empty_tree_is_noop,
         test_aged_struct_prefix_not_cascaded,
-        test_under_pressure_shrinks_one_shot_idle,
+        test_ghost_capacity_bound_on_first_evict,
     ]
     for t in tests:
         try:

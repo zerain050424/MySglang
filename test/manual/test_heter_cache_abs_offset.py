@@ -1,48 +1,39 @@
 """Proof tests: HeterCache "offset" must be the ABSOLUTE token offset.
 
-HeterCache's heap key is (-num_hashed_tokens, ...), where num_hashed_tokens is a
-block's end offset in the sequence. The sglang port used len(node.value)
-(radix node segment length) instead, which is an artifact of sharing topology,
-not of position in the sequence. These tests pin down the intended semantics:
+HeterCache 的堆键曾用 (-num_hashed_tokens, ...)（块在序列里的结束偏移）。
+sglang 移植版一度用 len(node.value)（radix 片段长度）替代，那是拓扑产物、
+不是序列位置。这些测试钉住位置记账语义：
 
   node.abs_start                     == absolute offset of the segment's first token
   node.abs_start + len(node.value)   == absolute end offset ("num_hashed_tokens")
   child.abs_start == parent.abs_start + len(parent.value)
 
-以及节点标签 / 配额裁决不再依赖任何“全局价值分”。
+S3-heter 重构后，本文件同时钉住三队列新口径：
 
-Run:  /root/sl_old/bin/python test/manual/test_heter_cache_abs_offset.py
+  * 队列归属只看节点标签（QTRANS/QSTRUCT/QPRIVATE），没有"全局价值分"；
+  * one-shot 带 = 已老化 ∪ 未复用的 QTRANS（无豁免期，不看 is_decode、
+    不看会话类型）；带内排序是「老化优先，其余按访问时间升序、平票按节点 id」，
+    不再按树偏移，也不再链式级联——每次裁决只释放一个节点；
+  * 占用账本（_per_queue_token_count）按 trans/struct/private 三列对齐。
+
+不需要 GPU / 完整 sglang 导入链：`python/` 下模块按路径装载，重依赖用 stub
+顶掉（同 test_reuse_count.py / test_heter_ghost_v2.py，见 AGENTS.md 5.2）。
+
+Run:  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD/python python test/manual/test_heter_cache_abs_offset.py
 """
 
+import importlib.util
 import os
-import time
 import sys
+import time
+import types
 from array import array
 from types import SimpleNamespace
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "python"))
-
-import torch  # noqa: E402
-
-from sglang.srt.mem_cache.base_prefix_cache import (  # noqa: E402
-    EvictParams,
-    InsertParams,
-    MatchPrefixParams,
-)
-from sglang.srt.mem_cache.cache_init_params import CacheInitParams  # noqa: E402
-from sglang.srt.mem_cache.heter_cache.radix_cache import (  # noqa: E402
-    HeterCacheRadixCache,
-)
-from sglang.srt.mem_cache.evict_policy import HeterCacheStrategy  # noqa: E402
-from sglang.srt.mem_cache.radix_cache import RadixCache, RadixKey  # noqa: E402
-from sglang.srt.mem_cache.heter_cache.utils import (  # noqa: E402
-    SessionRegistry,
-    SessionState,
-    SessionType,
-    HeterCacheNodeTag,
-)
-
-# 按已兑现价值密度（VD）的跨队列淘汰：测试统一用默认时间常数与统计下限。
+_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+_PY = os.path.join(_ROOT, "python")
+_CACHE_DIR = os.path.join(_PY, "sglang", "srt", "mem_cache")
+_HC_DIR = os.path.join(_CACHE_DIR, "heter_cache")
 
 FAILS = []
 
@@ -54,15 +45,209 @@ def check(cond, msg):
     return cond
 
 
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _stub_package(name):
+    module = types.ModuleType(name)
+    module.__path__ = []
+    sys.modules[name] = module
+    return module
+
+
+def _stub_module(name, **attrs):
+    module = types.ModuleType(name)
+    for key, value in attrs.items():
+        setattr(module, key, value)
+    sys.modules[name] = module
+    return module
+
+
+for _pkg in (
+    "sglang",
+    "sglang.srt",
+    "sglang.srt.mem_cache",
+    "sglang.srt.mem_cache.heter_cache",
+    "sglang.srt.observability",
+    "sglang.srt.mem_cache.unified_cache",
+):
+    _stub_package(_pkg)
+
+# --- 重依赖用 stub 顶掉：这些模块的真实实现在 import 期会拉起 torch 模型栈 ---
+_stub_module("sglang.srt.mem_cache.allocator", BaseTokenToKVPoolAllocator=object)
+_stub_module("sglang.srt.mem_cache.memory_pool", ReqToTokenPool=object)
+_stub_module("sglang.srt.mem_cache.unified_cache.component_type", ComponentType=object)
+_stub_module(
+    "sglang.srt.observability.metrics_collector",
+    SchedulerMetricsCollector=object,
+    STAT_LOGGER_ROLE_RADIX_CACHE="radix_cache",
+    RadixCacheMetricsCollector=object,
+    radix_cache_metric_labels=lambda *a, **k: {},
+    resolve_collector_class=lambda *a, **k: object,
+)
+_stub_module(
+    "sglang.srt.runtime_context",
+    get_observability=lambda: None,
+    get_parallel=lambda: None,
+)
+_stub_module(
+    "sglang.srt.mem_cache.registry",
+    register_radix_cache_backend=lambda *a, **k: None,
+)
+_stub_module("sglang.srt.mem_cache.events", KVCacheEventRecorder=object)
+
+hu = _load(
+    "sglang.srt.mem_cache.heter_cache.utils", os.path.join(_HC_DIR, "utils.py")
+)
+_load("sglang.srt.mem_cache.heter_cache.ghost", os.path.join(_HC_DIR, "ghost.py"))
+sel = _load(
+    "sglang.srt.mem_cache.heter_cache.selector", os.path.join(_HC_DIR, "selector.py")
+)
+_load(
+    "sglang.srt.mem_cache.heter_cache.node_share", os.path.join(_HC_DIR, "node_share.py")
+)
+_load(
+    "sglang.srt.mem_cache.heter_cache.override", os.path.join(_HC_DIR, "override.py")
+)
+_load(
+    "sglang.srt.mem_cache.heter_cache.regret_gate",
+    os.path.join(_HC_DIR, "regret_gate.py"),
+)
+_load(
+    "sglang.srt.mem_cache.heter_cache.bench_bridge",
+    os.path.join(_HC_DIR, "bench_bridge.py"),
+)
+ep = _load(
+    "sglang.srt.mem_cache.evict_policy", os.path.join(_CACHE_DIR, "evict_policy.py")
+)
+
+# `mem_cache.utils` 会拉起 sglang 的 server 栈；这里只需要两个符号。
+_stub_module(
+    "sglang.srt.mem_cache.utils",
+    get_eviction_strategy=lambda policy, config=None: ep.HeterCacheStrategy(
+        **(config or {})
+    ),
+    split_node_hash_value=lambda h, n, p: (None, None),
+)
+# cache_init_params 只被 radix_cache 的构造路径用；本测试走 __new__，用空壳顶掉。
+_stub_module("sglang.srt.mem_cache.cache_init_params", CacheInitParams=object)
+bpc = _load(
+    "sglang.srt.mem_cache.base_prefix_cache",
+    os.path.join(_CACHE_DIR, "base_prefix_cache.py"),
+)
+rc = _load("sglang.srt.mem_cache.radix_cache", os.path.join(_CACHE_DIR, "radix_cache.py"))
+hrc = _load(
+    "sglang.srt.mem_cache.heter_cache.radix_cache",
+    os.path.join(_HC_DIR, "radix_cache.py"),
+)
+
+import torch  # stub 装配完之后再引，避免提前拉起无关模块
+
+SessionType = hu.SessionType
+HeterCacheNodeTag = hu.HeterCacheNodeTag
+SessionRegistry = hu.SessionRegistry
+HeterCacheStrategy = ep.HeterCacheStrategy
+
+
+class FakeAllocator:
+    """容量恒定的替身分配器：heter evict() 需要 size/available_size 来定 Ghost 容量。"""
+
+    device = torch.device("cpu")
+
+    def __init__(self, size=100000, available=None):
+        self.size = size
+        self._available = size if available is None else available
+        self.freed = []
+
+    def free_segment(self, indices=None, start_pos=0):
+        self.freed.append(indices)
+
+    def available_size(self):
+        return self._available
+
+
+def _kv_events_stub():
+    return SimpleNamespace(
+        record_store=lambda *a, **k: None,
+        record_remove=lambda *a, **k: None,
+        record_all_cleared=lambda *a, **k: None,
+    )
+
+
 def new_cache(page_size=1):
-    return RadixCache.create_simulated(page_size=page_size)
+    """最小可用的普通 RadixCache（LRU 路径，_heter=None）。"""
+    cache = rc.RadixCache.__new__(rc.RadixCache)
+    cache._now = time.monotonic
+    cache.page_size = page_size
+    cache.is_eagle = False
+    cache.disable = False
+    cache.device = torch.device("cpu")
+    cache._heter = None
+    cache._hit_recorder = None
+    cache._s3_fifo = None
+    cache._tlru_bookkeeping = False
+    cache.node_share = None
+    cache.share_on_hit = None
+    cache.share_on_split = None
+    cache.session_registry = hu.SessionRegistry()
+    cache.telemetry = None
+    cache.evictable_leaves = set()
+    cache.evictable_size_ = 0
+    cache.protected_size_ = 0
+    cache.metrics_collector = None
+    cache.kv_events = _kv_events_stub()
+    cache.reset()
+    return cache
 
 
-def ins(cache, tokens):
+def new_heter_cache(*, share_config=None, capacity=100000):
+    """最小可用的真 HeterCacheRadixCache + 真 HeterCacheStrategy。
+
+    会话账本每次重建（reset_global），避免用例间经进程级单例串味。
+    """
+    hu.SessionRegistry.reset_global()
+    strategy = ep.HeterCacheStrategy(share=share_config or {})
+    alloc = FakeAllocator(size=capacity)
+    cache = hrc.HeterCacheRadixCache.__new__(hrc.HeterCacheRadixCache)
+    cache._now = strategy._now
+    cache.page_size = 1
+    cache.is_eagle = False
+    cache.disable = False
+    cache.device = torch.device("cpu")
+    cache.eviction_strategy = strategy
+    cache._heter = strategy
+    cache._hit_recorder = strategy.record_hit
+    cache.telemetry = strategy.telemetry
+    cache._s3_fifo = None
+    cache._tlru_bookkeeping = False
+    cache.node_share = strategy.node_share
+    cache.share_on_hit = strategy.node_share.on_hit
+    cache.share_on_split = strategy.node_share.on_inserted
+    cache.session_registry = strategy.session_registry
+    cache._needs_capacity = True
+    cache.token_to_kv_pool_allocator = alloc
+    cache.evictable_leaves = set()
+    cache.evictable_size_ = 0
+    cache.protected_size_ = 0
+    cache.metrics_collector = None
+    cache.kv_events = _kv_events_stub()
+    strategy.ghost.bind_capacity(capacity, 1)
+    cache.reset()
+    return cache
+
+
+def ins(cache, tokens, session_id=None, decode_start=None):
     return cache.insert(
-        InsertParams(
-            key=RadixKey(array("q", tokens)),
+        bpc.InsertParams(
+            key=rc.RadixKey(array("q", tokens)),
             value=torch.tensor(tokens, dtype=torch.int64),
+            session_id=session_id,
+            decode_start=decode_start,
         )
     )
 
@@ -125,7 +310,9 @@ def test_split_via_match():
     print("[3] split via match_prefix -> same invariants")
     cache = new_cache()
     ins(cache, list(range(10)))
-    cache.match_prefix(MatchPrefixParams(key=RadixKey(array("q", list(range(5))))))
+    cache.match_prefix(
+        bpc.MatchPrefixParams(key=rc.RadixKey(array("q", list(range(5)))))
+    )
     walk(cache, "split-match")
     mid = _find_len(cache, 5)
     check(mid is not None, "match should have split the 10-token node at 5")
@@ -152,20 +339,40 @@ def test_deep_tree_offsets():
     )
 
 
-def _mk_node(
-    n_tokens,
-    abs_start,
-    tag=HeterCacheNodeTag.QSTRUCT,
-):
-    return SimpleNamespace(
-        value=[0] * n_tokens,
-        key=[0] * n_tokens,
-        abs_start=abs_start,
-        queue_tag=tag,
-        is_decode=False,
-        last_access_time=time.monotonic(),
-        hit_count=0,
-    )
+class FakeNode:
+    """TreeNode 的最小替身：策略级判定读的字段 + 可 weakref（共享账本侧表）。"""
+
+    _next_id = [0]
+
+    def __init__(
+        self,
+        n_tokens=16,
+        abs_start=0,
+        tag=HeterCacheNodeTag.QTRANS,
+        session_id=None,
+        decode=False,
+        reuse_count=0,
+        reuse_cross=0,
+        last_access=None,
+    ):
+        self.value = [0] * n_tokens
+        self.key = [0] * n_tokens
+        self.abs_start = abs_start
+        self.queue_tag = tag
+        self.session_id = session_id
+        self.is_decode = decode
+        self.last_access_time = (
+            time.monotonic() if last_access is None else last_access
+        )
+        self.hit_count = 0
+        self.reuse_count = reuse_count
+        self.reuse_cross = reuse_cross
+        FakeNode._next_id[0] += 1
+        self.id = FakeNode._next_id[0]
+
+
+def _mk_node(n_tokens, abs_start, tag=HeterCacheNodeTag.QSTRUCT):
+    return FakeNode(n_tokens, abs_start, tag=tag)
 
 
 def test_randomized_invariants():
@@ -193,43 +400,17 @@ def test_randomized_invariants():
 
 
 def test_one_shot_still_drained_first():
-    """#2 regression guard: one-shot content must still go before everything."""
+    """#2 regression guard: one-shot 带（未复用的 QTRANS）必须先于一切被清。"""
     print("[10] one-shot band still drained first")
+    cache = new_heter_cache()
 
-    class Alloc:
-        device = torch.device("cpu")
+    # 未复用的瞬态内容（出生即 QTRANS，无豁免期 -> 立即进 one-shot 带）
+    ins(cache, list(range(0, 100)))
+    # 跨会话共享前缀（QSTRUCT，未老化）-> 不参与 Stage 0
+    r = ins(cache, list(range(9000, 9032)))
+    r.last_device_node.queue_tag = HeterCacheNodeTag.QSTRUCT
 
-        def free_segment(self, indices=None, start_pos=0):
-            return None
-
-    cache = HeterCacheRadixCache(
-        CacheInitParams(
-            disable=False,
-            req_to_token_pool=None,
-            token_to_kv_pool_allocator=Alloc(),
-            page_size=1,
-            eviction_policy="heter_cache",
-            eviction_policy_config={
-                "value": {"horizon_s": 120.0, "floor_tokens": 2048.0}
-            },
-        )
-    )
-
-    def insert(tokens, tag):
-        result = cache.insert(
-            InsertParams(
-                key=RadixKey(array("q", tokens)),
-                value=torch.tensor(tokens, dtype=torch.int64),
-            )
-        )
-        result.last_device_node.queue_tag = tag
-
-    # random single-turn -> one-shot, low reuse value
-    insert(list(range(0, 100)), HeterCacheNodeTag.QTRANS)
-    # normal single-turn, shallow -> high reuse score
-    insert(list(range(9000, 9032)), HeterCacheNodeTag.QSTRUCT)
-
-    result = cache.evict(EvictParams(num_tokens=32))
+    result = cache.evict(bpc.EvictParams(num_tokens=32))
     print(f"      evicted {result.num_tokens_evicted} tokens")
     check(
         result.num_tokens_evicted == 100,
@@ -241,70 +422,94 @@ def test_one_shot_still_drained_first():
         for n in cache.evictable_leaves
         if n.queue_tag == HeterCacheNodeTag.QSTRUCT
     ]
-    check(len(survivors) == 1, "the shallow single-turn node must survive")
+    check(len(survivors) == 1, "the QSTRUCT node must survive")
 
 
-def test_one_shot_order_by_tree_offset():
-    """one-shot 带内按树上结束偏移降序（对齐 HeterCache -num_hashed_tokens）。
+def test_one_shot_band_orders_aged_first_then_by_access_time():
+    """one-shot 带内排序新口径：老化节点最优先，其余按访问时间升序、平票按 id。
 
-    两个单轮请求（独立分支）：response 段 A=end 160/len 60，B=end 540/len 40。
-    按片段长度排序会先淘汰 A；按树上结束偏移应先淘汰 B（位置更深），
-    且 B 上方的 prompt 死链（500 token，无其他子树）随 one-shot 一次删净。
+    旧口径按「树上结束偏移降序」排（对齐 HeterCache -num_hashed_tokens），
+    S3-heter 后 one_shot_key 改为 (aged, last_access_time, id)：先清死链，
+    再按 LRU 清瞬态内容，与树位置无关。
     """
-    print("[10b] one-shot ordering uses tree end offset, not segment length")
+    print("[10b] one-shot band: aged first, then by access time")
+    clock = {"t": 1000.0}
+    st = HeterCacheStrategy(
+        share={"ageing_mode": "queue_ttl", "ageing_ttl_s": {"private": 100.0}},
+        now=lambda: clock["t"],
+    )
+    aged = _mk_node(32, 0, tag=HeterCacheNodeTag.QPRIVATE)
+    aged.last_access_time = 800.0  # 200s 前，越过 private TTL(100s) -> 老化
+    older = _mk_node(32, 0, tag=HeterCacheNodeTag.QTRANS)
+    older.last_access_time = 900.0
+    newer = _mk_node(32, 0, tag=HeterCacheNodeTag.QTRANS)
+    newer.last_access_time = 950.0
 
-    class Alloc:
-        device = torch.device("cpu")
-
-        def free_segment(self, indices=None, start_pos=0):
-            return None
-
-    cache = HeterCacheRadixCache(
-        CacheInitParams(
-            disable=False,
-            req_to_token_pool=None,
-            token_to_kv_pool_allocator=Alloc(),
-            page_size=1,
-            eviction_policy="heter_cache",
-            eviction_policy_config={
-                "value": {"horizon_s": 120.0, "floor_tokens": 2048.0}
-            },
-        )
+    check(st.is_one_shot(aged), "sanity: aged QPRIVATE is one-shot")
+    check(st.one_shot_key(aged)[0] == 0, "aged nodes rank before the rest")
+    check(
+        st.one_shot_key(older) < st.one_shot_key(newer),
+        "non-aged band orders by last_access_time ascending",
     )
 
-    def insert(tokens, decode_start=None):
-        cache.insert(
-            InsertParams(
-                key=RadixKey(array("q", tokens)),
-                value=torch.tensor(tokens, dtype=torch.int64),
-                decode_start=decode_start,
-            )
-        )
+    victim, source = sel.pick_victim(strategy=st, leaves=[newer, older, aged])
+    check(
+        victim is aged and source == "one_shot",
+        f"selector must pick the aged node first, got source={source}",
+    )
+    victim, source = sel.pick_victim(strategy=st, leaves=[newer, older])
+    check(
+        victim is older,
+        "within the non-aged band the least-recently-used node goes first",
+    )
 
-    # 请求 1：prompt 100 token + response 60 token（one-shot 叶子 end=160, len=60）
-    insert(list(range(0, 100)))
-    insert(list(range(0, 160)), decode_start=100)
-    # 请求 2（内容不同 → 树上独立分支）：prompt 500 + response 40（one-shot 叶子 end=540, len=40）
-    insert(list(range(1000, 1500)))
-    insert(list(range(1000, 1540)), decode_start=500)
 
-    one_shot = [n for n in cache.evictable_leaves
-                if cache.eviction_strategy.is_one_shot(n)]
-    ends = sorted(cache.eviction_strategy.one_shot_key(n)[0] for n in one_shot)
-    check(ends == [-540, -160], f"one-shot 叶子 end offset 应为 160/540, got {ends}")
+def test_one_shot_evict_releases_one_node_per_decision():
+    """Stage 0 淘汰不再链式级联：每次裁决只释放一个叶子，逐轮重新仲裁。
 
-    result = cache.evict(EvictParams(num_tokens=40))
-    print(f"      evicted {result.num_tokens_evicted} tokens")
-    # end=540 的 response(len 40) 先走，且连带把其上 500-token 的 prompt 死链
-    # 一次删净（40 + 500 = 540）；按旧片段长度键会错杀 len 60 的 end=160 块。
-    check(result.num_tokens_evicted == 540,
-          f"one-shot 应连带死链共删 540, got {result.num_tokens_evicted}")
-    survivors = sorted(len(n.value) for n in cache.evictable_leaves)
-    check(survivors == [60], f"survivors={survivors}, expected [60]（死链不得再出现）")
-    left_os = sorted(-cache.eviction_strategy.one_shot_key(n)[0]
-                     for n in cache.evictable_leaves
-                     if cache.eviction_strategy.is_one_shot(n))
-    check(left_os == [160], f"幸存的 one-shot 叶子 end offset 应为 160, got {left_os}")
+    场景 A（分支）：共享 prompt 0..100 挂两个 response（30 / 60 token，均为
+      未复用的 QTRANS -> one-shot）。带内按访问时间升序：先插入的 response(30)
+      先走，再 response(60)；evict(60) 共释放 90。没有级联删除——prompt 是
+      分支点，两次裁决都没轮到它，必须留在树上（子树清空后成为可驱逐叶子）。
+    场景 B（锁）：锁住 prompt 后删 response，prompt 留在树上且不可驱逐。
+    """
+    print("[10c] one-shot eviction releases one node per decision (no cascade)")
+
+    # ---- 场景 A：分支点 ----
+    cache = new_heter_cache()
+    ins(cache, list(range(0, 100)))
+    ins(cache, list(range(0, 130)), decode_start=100)
+    ins(cache, list(range(0, 100)) + list(range(500, 560)), decode_start=100)
+    prompt = _find_node(cache, lambda n: len(n.value) == 100)
+    check(prompt is not None and len(prompt.children) == 2,
+          f"prompt 应挂两个 response, got {len(prompt.children) if prompt else None}")
+
+    result = cache.evict(bpc.EvictParams(num_tokens=60))
+    print(f"      [branch] evicted {result.num_tokens_evicted} tokens")
+    check(result.num_tokens_evicted == 90,
+          f"两段 response 应按访问序逐个释放(30+60=90), got {result.num_tokens_evicted}")
+    prompt = _find_node(cache, lambda n: len(n.value) == 100)
+    check(prompt is not None and len(prompt.children) == 0,
+          "共享 prompt（分支点）不得被连带删除")
+    check(prompt is not None and prompt in cache.evictable_leaves,
+          "子树清空后 prompt 自己成为可驱逐叶子")
+
+    # ---- 场景 B：上锁 ----
+    cache = new_heter_cache()
+    ins(cache, list(range(0, 100)))
+    ins(cache, list(range(0, 130)), decode_start=100)
+    prompt = _find_node(cache, lambda n: len(n.value) == 100)
+    cache.inc_lock_ref(prompt)
+
+    result = cache.evict(bpc.EvictParams(num_tokens=30))
+    print(f"      [lock] evicted {result.num_tokens_evicted} tokens")
+    check(result.num_tokens_evicted == 30,
+          f"锁处必须停：只删 response(30), got {result.num_tokens_evicted}")
+    prompt = _find_node(cache, lambda n: len(n.value) == 100)
+    check(prompt is not None and prompt.lock_ref == 1,
+          "上锁的 prompt 不得被连带删除")
+    check(len(cache.evictable_leaves) == 0,
+          f"锁下的树不可淘汰, evictable={len(cache.evictable_leaves)}")
 
 
 def _find_node(cache, pred):
@@ -317,323 +522,179 @@ def _find_node(cache, pred):
     return None
 
 
-def test_one_shot_chain_stops_at_branch_and_lock():
-    """one-shot 链式删除的停止条件：分支点与上锁节点不得连带删除。
-
-    场景 A（分支）：共享 prompt 0..100 挂两个 response（end 130 / end 160）。
-      最深者（end=160, 30→60 token）先淘汰，链在分支点停：
-      prompt 与另一个 response 必须存活。
-    场景 B（锁）：锁住 prompt 后删 response，链在锁处停，prompt 留在树上。
-    """
-    print("[10c] one-shot chain stops at branch points and locked nodes")
-
-    class Alloc:
-        device = torch.device("cpu")
-
-        def free_segment(self, indices=None, start_pos=0):
-            return None
-
-    def build():
-        return HeterCacheRadixCache(
-            CacheInitParams(
-                disable=False,
-                req_to_token_pool=None,
-                token_to_kv_pool_allocator=Alloc(),
-                page_size=1,
-                eviction_policy="heter_cache",
-                eviction_policy_config={
-                    "value": {"horizon_s": 120.0, "floor_tokens": 2048.0}
-                },
-            )
-        )
-
-    # ---- 场景 A：分支点 ----
-    cache = build()
-    for tokens, ds in ((list(range(0, 100)), None),
-                       (list(range(0, 130)), 100),
-                       (list(range(0, 100)) + list(range(500, 560)), 100)):
-        cache.insert(InsertParams(
-            key=RadixKey(array("q", tokens)),
-            value=torch.tensor(tokens, dtype=torch.int64),
-            decode_start=ds,
-        ))
-    prompt = _find_node(cache, lambda n: len(n.value) == 100)
-    check(prompt is not None and len(prompt.children) == 2,
-          f"prompt 应挂两个 response, got {len(prompt.children) if prompt else None}")
-
-    # 最深者先淘汰：end=160（len 60）先于 end=130（len 30）
-    result = cache.evict(EvictParams(num_tokens=60))
-    print(f"      [branch] evicted {result.num_tokens_evicted} tokens")
-    check(result.num_tokens_evicted == 60,
-          f"应淘汰 end=160 的 response(60), got {result.num_tokens_evicted}")
-    check(_find_node(cache, lambda n: len(n.value) == 100) is not None,
-          "共享 prompt（分支点）不得被连带删除")
-    resp1 = _find_node(cache, lambda n: len(n.value) == 30)
-    check(resp1 is not None and resp1 in cache.evictable_leaves,
-          "另一个 response(end=130) 必须存活且仍可淘汰")
-
-    # ---- 场景 B：上锁 ----
-    cache = build()
-    cache.insert(InsertParams(
-        key=RadixKey(array("q", list(range(0, 100)))),
-        value=torch.tensor(list(range(0, 100)), dtype=torch.int64),
-
-    ))
-    cache.insert(InsertParams(
-        key=RadixKey(array("q", list(range(0, 130)))),
-        value=torch.tensor(list(range(0, 130)), dtype=torch.int64),
-        decode_start=100,
-    ))
-    prompt = _find_node(cache, lambda n: len(n.value) == 100)
-    cache.inc_lock_ref(prompt)
-
-    result = cache.evict(EvictParams(num_tokens=30))
-    print(f"      [lock] evicted {result.num_tokens_evicted} tokens")
-    check(result.num_tokens_evicted == 30,
-          f"锁处必须停：只删 response(30), got {result.num_tokens_evicted}")
-    prompt = _find_node(cache, lambda n: len(n.value) == 100)
-    check(prompt is not None and prompt.lock_ref == 1,
-          "上锁的 prompt 不得被连带删除")
-    check(len(cache.evictable_leaves) == 0,
-          f"锁下的树不可淘汰, evictable={len(cache.evictable_leaves)}")
-
-
-
-
-
-def _sh_cache():
-    class Alloc:
-        device = torch.device("cpu")
-
-        def free_segment(self, indices=None, start_pos=0):
-            return None
-
-    return HeterCacheRadixCache(
-        CacheInitParams(
-            disable=False,
-            req_to_token_pool=None,
-            token_to_kv_pool_allocator=Alloc(),
-            page_size=1,
-            eviction_policy="heter_cache",
-            eviction_policy_config={
-                "value": {"horizon_s": 120.0, "floor_tokens": 2048.0}
-            },
-        )
-    )
-
-
 def test_queue_and_band_are_orthogonal():
-    """profile 口径：工作负载归属 与 淘汰带 是两个正交维度。
+    """profile 口径：队列归属 与 淘汰带 是两个正交维度。
 
-    两个维度：
-      - queue：response 段属于 agentic（记账不能丢）；
-      - one-shot：**多轮**的 response 不是一次性内容 —— 它会成为下一轮
-                  prompt 的前缀（对齐 HeterCache：按会话类型归队，没有
-                  「decode 就先进 one-shot」这条规则）。
-    只有单轮负载的生成段才是一次性的。
+    新口径下：
+      - queue：节点标签（QTRANS/QSTRUCT/QPRIVATE）决定记账归属，node_tag 是
+        公开 API；
+      - one-shot：已老化 ∪ 未复用的 QTRANS——不看 is_decode、不看会话类型。
+        QTRANS 拿到任一复用证据（reuse_count / reuse_cross / 共享数达标）即出带；
+        QSTRUCT / QPRIVATE 永不因「未被复用」进带，只剩老化一条路。
     """
     print("[18] queue attribution vs eviction band must be orthogonal")
     st = HeterCacheStrategy()
-    # one-shot 判定看「会话类型 + 跨会话共享数」，因此节点需要会话证据。
-    reg = SessionRegistry()
-    for sid, stype in (
-        ("ag", SessionType.AGENTIC),
-        ("rnd", SessionType.TRANS),
-        ("code", SessionType.STRUCT),
-    ):
-        reg._sessions[sid] = SessionState(session_id=sid, session_type=stype)
-    st.session_registry = reg
+    st.session_registry = SessionRegistry()
 
-    prompt = _mk_node(32, 0, tag=HeterCacheNodeTag.QAGENT)
-    prompt.session_id = "ag"
-    resp = _mk_node(32, 32, tag=HeterCacheNodeTag.QAGENT)
+    fresh = _mk_node(32, 0, tag=HeterCacheNodeTag.QTRANS)
+    resp = _mk_node(32, 32, tag=HeterCacheNodeTag.QTRANS)
     resp.is_decode = True
-    resp.session_id = "ag"
-    rnd = _mk_node(32, 0, tag=HeterCacheNodeTag.QTRANS)
-    rnd.session_id = "rnd"
-    code = _mk_node(32, 0, tag=HeterCacheNodeTag.QSTRUCT)
-    code.session_id = "code"
-    shared = _mk_node(32, 0, tag=HeterCacheNodeTag.QSTRUCT)
-    shared.session_id = "code"
-    # 被 >= share_min 个外部会话命中过：跨会话模板，退出 one-shot 带
-    shared.share_sessions = st.node_share.share_min
+    resp.reuse_count = 1  # 多轮 response：被下一轮 prompt 重读过
+    shared_trans = _mk_node(32, 0, tag=HeterCacheNodeTag.QTRANS)
+    # 被 >= share_min 个不同会话命中过：共享证据达标，退出 one-shot 带
+    st.node_share.on_hit(shared_trans, "ext-1")
+    st.node_share.on_hit(shared_trans, "ext-2")
+    struct_cold = _mk_node(32, 0, tag=HeterCacheNodeTag.QSTRUCT)
+    priv = _mk_node(32, 0, tag=HeterCacheNodeTag.QPRIVATE)
+    priv.is_decode = True
 
-    check(st._node_tag(prompt) is HeterCacheNodeTag.QAGENT, "agentic prompt tag")
+    check(st.node_tag(fresh) is HeterCacheNodeTag.QTRANS, "node_tag returns the tag")
+    check(st.is_one_shot(fresh), "未复用的 QTRANS 立即 one-shot（无豁免期）")
     check(
-        st._node_tag(resp) is HeterCacheNodeTag.QAGENT and not st.is_one_shot(resp),
-        "多轮 agentic 的 response 应留在 agentic 队列，而不是 one-shot",
-    )
-    check(st.is_one_shot(rnd), "random request is one-shot")
-    check(
-        st.is_one_shot(code),
-        "STRUCT 会话里未被跨会话复用的前缀仍是一次性内容",
+        not st.is_one_shot(resp),
+        "多轮 response（reuse_count>0）出带：is_decode 本身不再决定归属",
     )
     check(
-        not st.is_one_shot(shared),
-        "STRUCT 前缀一旦被 >=share_min 个外部会话复用就不再是一次性内容",
+        not st.is_one_shot(shared_trans),
+        "QTRANS 一旦被 >=share_min 个外部会话复用就不再是一次性内容",
     )
-    check(st._node_tag(rnd) is HeterCacheNodeTag.QTRANS, "apps/mind2web must stay QTRANS")
-    check(st._node_tag(code) is HeterCacheNodeTag.QSTRUCT, "codeparrot tag = QSTRUCT")
+    check(
+        not st.is_one_shot(struct_cold),
+        "QSTRUCT 永不因未复用进带（只剩老化一条路）",
+    )
+    check(
+        not st.is_one_shot(priv),
+        "QPRIVATE decode 段留在 private 队列，不进 one-shot 带",
+    )
 
 
 def test_queue_occ_accounting_adds_up():
-    """占用统计：每个队列的 total/one_shot 必须与插入量对得上。"""
+    """占用统计：每个队列的 total/one_shot 必须与插入量对得上（三队列口径）。
+
+    one-shot 判定不读会话分类，所以插入不需要预登记会话：
+    private 整行可调度；trans 未复用整行 one-shot；struct 未老化恒为非 one-shot。
+    """
     print("[19] queue occupancy accounting must add up")
-    cache = _sh_cache()
+    cache = new_heter_cache()
 
-    # one-shot 判定看会话类型 + 共享数，所以插入时要带 session_id 并预先登记类型
-    reg = cache.session_registry
-    for sid, stype in (
-        ("ag", SessionType.AGENTIC),
-        ("rnd", SessionType.TRANS),
-        ("code", SessionType.STRUCT),
-    ):
-        reg._sessions[sid] = SessionState(session_id=sid, session_type=stype)
-
-    def ins(tokens, task, decode_start=None, session_id=None):
-        result = cache.insert(
-            InsertParams(
-                key=RadixKey(array("q", tokens)),
-                value=torch.tensor(tokens, dtype=torch.int64),
-                decode_start=decode_start,
-                session_id=session_id,
-            )
-        )
-        result.last_device_node.queue_tag = task
+    def ins_tagged(tokens, tag):
+        result = ins(cache, tokens)
+        result.last_device_node.queue_tag = tag
         return result.last_device_node
 
-    ins(list(range(0, 1000)), HeterCacheNodeTag.QAGENT,
-        decode_start=1000, session_id="ag")
-    ins(list(range(0, 2000)), HeterCacheNodeTag.QAGENT,
-        decode_start=1000, session_id="ag")
-    ins(list(range(5000, 5100)), HeterCacheNodeTag.QTRANS,
-        session_id="rnd")
-    shared = ins(list(range(9000, 9100)), HeterCacheNodeTag.QSTRUCT,
-                 session_id="code")
+    ins_tagged(list(range(0, 1000)), HeterCacheNodeTag.QPRIVATE)
+    ins_tagged(list(range(0, 2000)), HeterCacheNodeTag.QPRIVATE)
+    ins_tagged(list(range(5000, 5100)), HeterCacheNodeTag.QTRANS)
+    shared = ins_tagged(list(range(9000, 9100)), HeterCacheNodeTag.QSTRUCT)
     # 把 struct 前缀标记成「已被足够多外部会话复用」：它应退出 one-shot 带
-    shared.share_sessions = cache.eviction_strategy.node_share.share_min
+    ns = cache.eviction_strategy.node_share
+    ns.on_hit(shared, "ext-1")
+    ns.on_hit(shared, "ext-2")
 
     wl = cache._per_queue_token_count()
     print(f"      queue={ {k:{kk:int(vv) for kk,vv in v.items()} for k,v in wl.items()} }")
 
-    ag = wl.get("agentic", {})
-    check(ag.get("total") == 2000, f"agentic total={ag.get('total')}, expected 2000")
-    # 多轮 response 不算 one-shot -> agentic 的 2000 全部可调度
-    check(ag.get("one_shot") == 0,
-          f"agentic one_shot={ag.get('one_shot')}, expected 0 (多轮 response 不算一次性)")
-    rn = wl.get("random", {})
-    check(rn.get("total") == 100, f"random total={rn.get('total')}, expected 100")
-    check(rn.get("one_shot") == 100, "random 全部是一次性内容")
+    pv = wl.get("private", {})
+    check(pv.get("total") == 2000, f"private total={pv.get('total')}, expected 2000")
+    check(pv.get("one_shot") == 0,
+          f"private one_shot={pv.get('one_shot')}, expected 0 (QPRIVATE 不进 Stage 0)")
+    tr = wl.get("trans", {})
+    check(tr.get("total") == 100, f"trans total={tr.get('total')}, expected 100")
+    check(tr.get("one_shot") == 100, "trans 未复用整行是一次性内容（无豁免期）")
     cd = wl.get("struct", {})
+    check(cd.get("total") == 100, f"struct total={cd.get('total')}, expected 100")
     check(cd.get("one_shot") == 0,
-          f"struct one_shot={cd.get('one_shot')}, expected 0 (已跨会话复用)")
-
-    for sid in ("ag", "rnd", "code"):
-        reg._sessions.pop(sid, None)
+          f"struct one_shot={cd.get('one_shot')}, expected 0 (已跨会话复用且未老化)")
 
     tot_total = sum(v["total"] for v in wl.values())
     tot_os = sum(v["one_shot"] for v in wl.values())
     check(tot_total == 2200, f"total={tot_total}, expected 2200")
-    check(tot_os == 100, f"one_shot={tot_os}, expected 100 (只有 random 整行)")
+    check(tot_os == 100, f"one_shot={tot_os}, expected 100 (只有 trans 整行)")
 
 
 def test_record_hit_uses_queue_name():
     """命中记账按队列归因到 HeterProfiler，且每请求只记一次。"""
     print("[20] record_hit: profile 按队列记账")
     st = HeterCacheStrategy()
-    req = SimpleNamespace(rid="r1", session_id="apps_123", extra_key=None)
+    req = SimpleNamespace(rid="r1", session_id="s1", extra_key=None)
     node = _mk_node(32, 0, tag=HeterCacheNodeTag.QTRANS)
-    st.record_hit(req, node, 500)
-    check(st.profiler._total_hit_tokens.get("random") == 500,
-          f"profile 记到 {list(st.profiler._total_hit_tokens)}, expected random=500")
-    st.record_hit(req, node, 500)
-    check(st.profiler._total_hit_tokens.get("random") == 500,
+    st.record_hit(req, node, 500, {})
+    check(st.profiler._total_hit_tokens.get("trans") == 500,
+          f"profile 记到 {list(st.profiler._total_hit_tokens)}, expected trans=500")
+    st.record_hit(req, node, 500, {})
+    check(st.profiler._total_hit_tokens.get("trans") == 500,
           "同一 rid 重复上报不得重复记账")
 
 
 def test_record_evict_one_shot_scalar():
-    """淘汰记账：队列一本账 + one-shot 一个标量（decode 带可推导）。"""
+    """淘汰记账：队列一本账 + one-shot 一个标量（按节点生效标签归因）。"""
     print("[21] record_evict: 队列账本 + one-shot 标量")
     st = HeterCacheStrategy()
-    resp = _mk_node(64, 32, tag=HeterCacheNodeTag.QAGENT)
+    resp = _mk_node(64, 32, tag=HeterCacheNodeTag.QPRIVATE)
     resp.is_decode = True
     st.record_evict(resp)
-    check(st._total_evicted_tokens.get("agentic") == 64,
-          f"队列记账={st._total_evicted_tokens}, expected agentic=64")
-    check(st._total_evicted_one_shot == 0,
-          f"多轮 response 不算 one-shot，实际={st._total_evicted_one_shot}")
+    check(st.profiler._total_evicted_tokens.get("private") == 64,
+          f"队列记账={st.profiler._total_evicted_tokens}, expected private=64")
+    check(st.profiler._total_evicted_one_shot == 0,
+          f"QPRIVATE response 不算 one-shot，实际={st.profiler._total_evicted_one_shot}")
 
     rnd = _mk_node(32, 0, tag=HeterCacheNodeTag.QTRANS)
     st.record_evict(rnd)
-    check(st._total_evicted_tokens.get("random") == 32,
-          f"random 未被单列: {st._total_evicted_tokens}")
-    check(st._total_evicted_one_shot == 32,
-          f"one_shot scalar={st._total_evicted_one_shot}, expected 32")
+    check(st.profiler._total_evicted_tokens.get("trans") == 32,
+          f"trans 队列记账: {st.profiler._total_evicted_tokens}")
+    check(st.profiler._total_evicted_one_shot == 32,
+          f"one_shot scalar={st.profiler._total_evicted_one_shot}, expected 32")
 
 
 def test_multiturn_decode_is_not_one_shot():
-    """多轮负载的 response(decode) 段不得进入 one-shot。
+    """is_decode 不再决定 one-shot：判定只看「标签 + 复用证据 + 老化」。
 
-    HeterCache 按会话类型归队：agentic/text 的 response 会成为下一轮 prompt 的
-    前缀，是真实复用的一部分。原实现把 is_decode 无条件映射到 evict_first，
-    导致「上一轮结束 → 下一轮开始」的窗口里被优先驱逐。
-    只有单轮负载的生成段（以及随机单轮）才是一次性内容。
+    旧实现把 is_decode 无条件映射到 evict_first，导致「上一轮结束 → 下一轮
+    开始」的窗口里多轮 response 被优先驱逐。新口径下只有未复用的 QTRANS
+    （无豁免期）与已老化节点进 one-shot 带。
     """
-    print("[22] multi-turn decode stays in its queue")
+    print("[22] decode flag alone never implies one-shot")
     strat = HeterCacheStrategy()
 
-    def node(tt, dec):
-        return SimpleNamespace(
-            value=[0] * 64, key=[0] * 64, queue_tag=tt, is_decode=dec,
-            last_access_time=time.monotonic(), hit_count=0,
-        )
-
     cases = [
-        (HeterCacheNodeTag.QAGENT, True, "agentic", False),
-        (HeterCacheNodeTag.QCHAT, True, "chat", False),
-        (HeterCacheNodeTag.QSTRUCT, True, "struct", True),
-        (HeterCacheNodeTag.QTRANS, False, "random", True),
+        (HeterCacheNodeTag.QPRIVATE, True, "private", False),
+        (HeterCacheNodeTag.QSTRUCT, True, "struct", False),
+        (HeterCacheNodeTag.QSTRUCT, False, "struct", False),
+        (HeterCacheNodeTag.QTRANS, True, "trans", True),
+        (HeterCacheNodeTag.QTRANS, False, "trans", True),
     ]
     for tt, dec, want_q, want_os in cases:
-        n = node(tt, dec)
-        got_q, got_os = strat._node_tag(n).queue_name, strat.is_one_shot(n)
+        n = _mk_node(64, 0, tag=tt)
+        n.is_decode = dec
+        got_q, got_os = strat.node_tag(n).queue_name, strat.is_one_shot(n)
         print(f"      {tt.value:<18} is_decode={dec!s:<5} -> {got_q:<12} one_shot={got_os}")
         check(got_q == want_q, f"{tt.value} decode={dec}: queue={got_q}, expected {want_q}")
         check(got_os == want_os, f"{tt.value} decode={dec}: one_shot={got_os}, expected {want_os}")
 
+    # 复用证据把 QTRANS 捞出带（多轮 response 的实际路径）
+    reused = _mk_node(64, 0, tag=HeterCacheNodeTag.QTRANS)
+    reused.is_decode = True
+    reused.reuse_count = 1
+    check(not strat.is_one_shot(reused),
+          "QTRANS decode 段一旦被重读（reuse_count>0）即出带")
+
 
 def test_decode_band_end_to_end():
-    """端到端：同一段 response，多轮归本队列，单轮归 one-shot（三处口径一致）。"""
+    """端到端：同一段 response，归属由标签决定，one-shot 由复用证据决定（三处口径一致）。"""
     print("[23] end-to-end: decode band attribution is consistent")
 
     def build(tag):
-        cache = HeterCacheRadixCache(
-            CacheInitParams(
-                disable=False, req_to_token_pool=None,
-                token_to_kv_pool_allocator=None, page_size=1,
-                eviction_policy="heter_cache",
-                eviction_policy_config={
-                    "value": {"horizon_s": 120.0, "floor_tokens": 2048.0}
-                },
-            )
-        )
+        cache = new_heter_cache()
         # 先有 [0,50) 前缀，再以 decode_start=50 扩展到 100 -> 后段 is_decode=True
-        result = cache.insert(InsertParams(
-            key=RadixKey(array("q", list(range(0, 50)))),
-            value=torch.tensor(list(range(0, 50)), dtype=torch.int64),
-        ))
+        result = ins(cache, list(range(0, 50)))
         result.last_device_node.queue_tag = tag
-        result = cache.insert(InsertParams(
-            key=RadixKey(array("q", list(range(0, 100)))),
-            value=torch.tensor(list(range(0, 100)), dtype=torch.int64),
-            decode_start=50,
-        ))
+        result = ins(cache, list(range(0, 100)), decode_start=50)
         result.last_device_node.queue_tag = tag
         return cache
 
-    for tt, label, want_os in (
-        (HeterCacheNodeTag.QAGENT, "agentic", False),
-        (HeterCacheNodeTag.QSTRUCT, "struct", True),
+    for tt, label, want_os, want_os_tokens in (
+        (HeterCacheNodeTag.QPRIVATE, "private", False, 0.0),
+        (HeterCacheNodeTag.QTRANS, "trans", True, 100.0),
     ):
         cache = build(tt)
         dec_nodes = [n for n in cache.evictable_leaves if getattr(n, "is_decode", False)]
@@ -650,7 +711,6 @@ def test_decode_band_end_to_end():
         )
         counts = cache._per_queue_token_count()
         rec = counts.get(label, {"total": 0.0, "one_shot": 0.0})
-        want_os_tokens = 50.0 if want_os else 0.0
         check(rec["total"] == 100.0, f"{label}: queue total={rec['total']}, expected 100")
         check(
             rec["one_shot"] == want_os_tokens,
@@ -666,8 +726,8 @@ def main():
         test_deep_tree_offsets,
         test_randomized_invariants,
         test_one_shot_still_drained_first,
-        test_one_shot_order_by_tree_offset,
-        test_one_shot_chain_stops_at_branch_and_lock,
+        test_one_shot_band_orders_aged_first_then_by_access_time,
+        test_one_shot_evict_releases_one_node_per_decision,
         test_queue_and_band_are_orthogonal,
         test_queue_occ_accounting_adds_up,
         test_record_hit_uses_queue_name,

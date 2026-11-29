@@ -145,7 +145,8 @@ def _check_smoke_loop(sym) -> List[str]:
     print(f"    victim src: {sources}")
     print(
         f"    wiring    : priced={strategy.priced_fallback is not None} "
-        f"gate={strategy.regret_gate is not None} pressure={strategy.under_pressure}"
+        f"gate={strategy.regret_gate is not None} "
+        f"ghost_cap={strategy.ghost.capacity_tokens}"
     )
     if not sources:
         fails.append("没有产生任何 victim 来源记录")
@@ -184,46 +185,44 @@ def _check_virtual_clock(sym) -> List[str]:
         fails.append(f"match 未更新虚拟时钟：{leaf.last_access_time}")
 
     strategy = cache.eviction_strategy
-    leaf.queue_tag = Tag.QCHAT
-    chat_ttl = strategy.share.ageing_ttl_s["chat"]
+    leaf.queue_tag = Tag.QPRIVATE
+    priv_ttl = strategy.share.ageing_ttl_s["private"]
     base = leaf.last_access_time
-    clock.advance_to(base + chat_ttl - 0.1)
+    clock.advance_to(base + priv_ttl - 0.1)
     before = strategy.is_aged(leaf)
-    clock.advance_to(base + chat_ttl)
+    clock.advance_to(base + priv_ttl)
     after = strategy.is_aged(leaf)
     if before or not after:
-        fails.append(f"chat 老化边界错：{before} -> {after}")
+        fails.append(f"private 老化边界错：{before} -> {after}")
 
-    from sglang.srt.mem_cache.heter_cache.utils import ONE_SHOT_IDLE_S as idle_s
-
+    # Stage 0 无豁免期：未复用的 QTRANS 节点立刻可进 one-shot 带；
+    # 兑现一次重读（reuse_count>0）即脱离。
     clock = VirtualClock(0.0)
     cache, _ = _build_cache(sym, capacity=4096, now=clock)
     strategy = cache.eviction_strategy
-    cache.session_registry.observe_request("apps-1", "r-one", 400, now=clock())
     one = _insert_only(sym, cache, list(range(2000, 2100)), "apps-1")
     one.queue_tag = Tag.QTRANS
     one.hit_count = 0
-    clock.advance_to(idle_s - 0.1)
-    before_idle = strategy.is_one_shot(one)
-    clock.advance_to(idle_s)
-    after_idle = strategy.is_one_shot(one)
-    if before_idle or not after_idle:
-        fails.append(f"one-shot 豁免边界错：{before_idle} -> {after_idle}")
+    if not strategy.is_one_shot(one):
+        fails.append("未复用 QTRANS 应立即进 one-shot 带（无豁免期）")
+    one.reuse_count = 1
+    if strategy.is_one_shot(one):
+        fails.append("已重读的 QTRANS 不应再进 one-shot 带")
+    one.reuse_count = 0
 
     clock = VirtualClock(0.0)
     cache, _ = _build_cache(sym, capacity=1024, now=clock)
     strategy = cache.eviction_strategy
     telemetry = strategy.telemetry
-    strategy.update_pressure(1023.0, 1024.0)
-    relaxed = strategy.under_pressure
-    strategy.update_pressure(10.0, 1024.0)
-    pressed = strategy.under_pressure
+    ghost_ok = strategy.ghost.capacity_tokens == 1024
     clock.advance_to(30.0)
     prof = telemetry.wants_profile()
-    if relaxed or not pressed or not prof:
-        fails.append(f"承压/profile 时钟判定错：relaxed={relaxed} pressed={pressed} prof={prof}")
+    if not ghost_ok or not prof:
+        fails.append(
+            f"ghost 容量/profile 时钟判定错：ghost_cap={strategy.ghost.capacity_tokens} prof={prof}"
+        )
     else:
-        print(f"    clock ok  : chat_ttl={chat_ttl}s one_shot_idle={idle_s}s pressure=5% profile=30.0s")
+        print(f"    clock ok  : priv_ttl={priv_ttl}s ghost_cap=1024 profile=30.0s")
     return fails
 
 

@@ -84,7 +84,7 @@ print(result.render())          # 含 per-task 命中率
 
 ### 单点虚拟时钟（`sim/core/clock.py`）
 
-时间源由 `CacheInitParams.now` 单点持有（`VirtualClock`），由 `RadixCache._stamp()` 盖节点时间戳，再经 `HeterCacheStrategy.use_clock()` 推给占用账本、遥测、会话注册表与队内改写器。这保证了 TTL（120/180/300s）、`ONE_SHOT_IDLE_S`、复用窗口与承压校准窗口完全与虚拟时间同步。
+时间源由 `CacheInitParams.now` 单点持有（`VirtualClock`），由 `RadixCache._stamp()` 盖节点时间戳，再经 `HeterCacheStrategy.use_clock()` 推给占用账本、遥测、会话注册表与队内改写器。这保证了老化 TTL（struct 3600s / private 1800s）、会话寿命与 Stage 1 连续时间尺度（tau_ref=120s）完全与虚拟时间同步。
 
 ### 工作负载与闭环到达规划（`sim/workload/`）
 

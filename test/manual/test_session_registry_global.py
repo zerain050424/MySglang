@@ -39,7 +39,7 @@ def test_singleton_identity():
 def test_reset_global_drops_instance():
     SessionRegistry.reset_global()
     a = SessionRegistry.global_instance()
-    a.observe_request("s1", "r1", 100)
+    a.touch("s1", "r1", 100)
     check(len(a) == 1, "session must be registered")
 
     old = SessionRegistry.reset_global()
@@ -55,7 +55,7 @@ def test_clear_is_shared():
     SessionRegistry.reset_global()
     a = SessionRegistry.global_instance()
     b = SessionRegistry.global_instance()
-    a.observe_request("s2", "r2", 50)
+    a.touch("s2", "r2", 50)
     check(len(b) == 1, "second holder must see the same ledger")
     b.clear()
     check(len(a) == 0, "clear() must be visible to every holder")

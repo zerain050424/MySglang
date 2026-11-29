@@ -120,7 +120,7 @@ def test_allocator_capacity_and_double_free_guards():
 
 
 def test_virtual_clock_drives_one_shot_eviction():
-    """单轮请求闲置超过 ONE_SHOT_IDLE_S 后应走 one_shot 优先淘汰（证明注册表共用虚拟时钟）。"""
+    """未复用的单轮 QTRANS 节点无豁免期，应走 one_shot 优先淘汰（证明注册表共用虚拟时钟）。"""
     sim = Simulator(SimConfig(capacity=1024, seed=0))
     trace = [
         Session("apps_0", (Turn(t=0.0, prompt=array("q", range(400)), out=0),)),

@@ -83,13 +83,11 @@ def _rule_of(source: str) -> str:
     """决策来源 → 队内规则名。来源字符串由 ``selector.pick_victim`` 定。"""
     if source == "one_shot":
         return "one_shot_key"
-    if source == "value:struct":
-        return "struct_tier"
-    if source == "value:fallback":
-        return "random"
     if source.startswith("priced:"):
         return "priced_fallback"
-    return "reuse"
+    if source == "fallback":
+        return "fallback_min_id"
+    return source or "unknown"
 
 
 def _depth_bucket(page_index: int) -> str:
@@ -171,21 +169,14 @@ def queue_horizons_from_policy(
 
     Returns:
         ``{queue: 秒}``；sglang 不在场时返回空字典（该列回退同一个 fallback）。
+        S3-heter 起复用分布参数（lognormal T50）已随语义分类器整体删除，
+        所有队列统一回退政策视野 ``fallback_s``。
     """
     try:
-        from sglang.srt.mem_cache.heter_cache.utils import (
-            VALUE_QUEUES,
-            HeterCacheNodeTag,
-            reuse_interval_median,
-        )
+        from sglang.srt.mem_cache.heter_cache.utils import VALUE_QUEUES
     except Exception:  # noqa: BLE001 - 离线读账本时没有 sglang
         return {}
-    out: Dict[str, float] = {}
-    for queue in VALUE_QUEUES:
-        tag = HeterCacheNodeTag.from_queue(queue)
-        t50 = reuse_interval_median(tag) if tag is not None else None
-        out[queue] = float(t50) if t50 else float(fallback_s)
-    return out
+    return {queue: float(fallback_s) for queue in VALUE_QUEUES}
 
 
 def namespace_key(extra_key=None, cache_salt=None) -> int:
@@ -291,7 +282,7 @@ class RegretLedger:
         Args:
             key: 被腾出链**最浅**节点首页的内容键（``content_key``）。
             span: 本次决策腾出的 token 总数（含级联清理的私有祖先）。
-            source: ``one_shot`` / ``value:<queue>`` / ``value:fallback``。
+            source: ``one_shot`` / ``priced:<queue>`` / ``fallback``。
             queue: 牺牲节点的队列名（决策归属，不是断点页的队列）。
             share: 牺牲节点的跨会话共享数。
             chain: 本次级联释放的节点数。
@@ -555,23 +546,12 @@ class RegretLedger:
     # ------------------------------------------------------------------
     @staticmethod
     def _predicted(queue: str, elapsed: float, horizon: float) -> Optional[float]:
-        """用队列的复用分布复算「决策时刻应该给的 P_return」。
+        """复算「决策时刻应该给的 P_return」。
 
-        惰性导入 sglang：本模块要在无 torch 环境里被单测加载。
+        S3-heter 起队列级复用分布（lognormal 参数）已删除，无校准可做了，
+        恒返回 None（与离线无 sglang 环境同口径）。
         """
-        try:
-            from sglang.srt.mem_cache.heter_cache.utils import (
-                HeterCacheNodeTag,
-                reuse_window_probability,
-            )
-        except Exception:  # noqa: BLE001 - 离线跑账本时不带校准
-            return None
-        tag = HeterCacheNodeTag.from_queue(queue)
-        cfg = None if tag is None else tag.reuse_config
-        if cfg is None:
-            return None
-        mu, sigma = cfg
-        return reuse_window_probability(max(0.0, elapsed), horizon, mu, sigma)
+        return None
 
     def reset(self) -> None:
         """清空坟场与累计量（缓存 flush / 跨 run 复用同一进程）。"""

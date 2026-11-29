@@ -100,7 +100,7 @@ class FakeNode:
         self.id = nid
         self.key = list(range(tokens))
         self.value = list(range(tokens))
-        self.queue_tag = tag or utils.HeterCacheNodeTag.QCHAT
+        self.queue_tag = tag or utils.HeterCacheNodeTag.QPRIVATE
         self.last_access_time = lat
         self.session_id = session_id
         self.reuse_count = reuse_count
@@ -122,7 +122,7 @@ class TestHeterCacheRefactor(unittest.TestCase):
                 seen.append((state.d, state.L, num_tokens))
 
         reg = utils.SessionRegistry(probe=Probe(), now=lambda: clock[0])
-        reg.observe_request("s1", rid="r1", prompt_len=100, now=1.0)
+        reg.touch("s1", rid="r1", prompt_len=100, now=1.0)
         reg.touch("s1", rid="r1", prompt_len=100, now=1.0)
         reg.attach("s1", 150)
         node = FakeNode(1, 150, session_id="s1")
@@ -133,9 +133,12 @@ class TestHeterCacheRefactor(unittest.TestCase):
 
     def test_strategy_invariants(self):
         clock = [100.0]
-        st = ep.HeterCacheStrategy(force_agentic=True, now=lambda: clock[0])
-        node = FakeNode(1, 64, tag=utils.HeterCacheNodeTag.QCHAT, lat=10.0)
-        self.assertEqual(st.node_tag(node), utils.HeterCacheNodeTag.QAGENT)
+        st = ep.HeterCacheStrategy(now=lambda: clock[0])
+        node = FakeNode(1, 64, tag=utils.HeterCacheNodeTag.QPRIVATE, lat=10.0)
+        self.assertEqual(st.node_tag(node), utils.HeterCacheNodeTag.QPRIVATE)
+        # coerce：未知标签回落 QPRIVATE（而不是 QTRANS——那会直接进 one-shot 带）
+        node.queue_tag = "qagent"  # 已删除的旧枚举值
+        self.assertEqual(st.node_tag(node), utils.HeterCacheNodeTag.QPRIVATE)
         with self.assertRaises(NotImplementedError):
             st.get_priority(node)
 
@@ -147,16 +150,16 @@ class TestHeterCacheRefactor(unittest.TestCase):
         gate = regret_gate.RegretGate(params)
         gate.use_clock(lambda: clock[0])
 
-        gate.on_evict(key=101, queue="chat", span=200)
+        gate.on_evict(key=101, queue="private", span=200)
         gate.on_evict(key=102, queue="struct", span=200)
         gate.on_request(key=101)
         # 同一 stamp 只归因一次
         gate.on_request(key=101)
-        self.assertAlmostEqual(gate.r("chat"), 1.0)
+        self.assertAlmostEqual(gate.r("private"), 1.0)
         self.assertAlmostEqual(gate.r("struct"), 0.0)
 
         clock[0] = 15.0  # 超过 window_s=10
-        self.assertIsNone(gate.r("chat"))
+        self.assertIsNone(gate.r("private"))
 
     def test_release_node_order(self):
         events = []

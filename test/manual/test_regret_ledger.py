@@ -4,11 +4,14 @@
 
 1. **内容键两侧同值**：请求侧（全量 ids）与淘汰侧（祖先链尾部窗口）算出的
    键必须相等——这是 join 的全部前提，对不上号时 regret 恒 0 且不报错。
-2. **一次决策一个 stamp，归因只给最浅页**：``_evict_one`` 级联清掉整条
-   One-shot 私有链时只落一个 stamp，``span`` = 全链腾出量；断点在更深页的
-   请求不允许 join（first-miss 归因，深页的损失是免费的）。
+2. **一次决策一个 stamp，归因只给最浅页**：级联删除已整体移除
+   （``HeterCacheRadixCache._evict_one`` 只释放牺牲节点本身），所以驱动层
+   一次决策 = 一个节点 = 一个 stamp，``span`` = 该节点腾出量；账本契约不变——
+   断点在更深页的请求不允许 join（first-miss 归因，深页的损失是免费的）。
 3. **删失显式**：没到 H 的 stamp 计 censored，不冒充「没回访」；join_rate
-   过低时渲染必须带 WARN，regret=0 不能看起来像策略完美。
+   过低时渲染必须带 WARN，regret=0 不能看起来像策略完美。own 列的 H 不再取
+   各队 T50（复用分布已随语义分类器删除），所有 VALUE_QUEUES 统一回退
+   政策视野 ``DEFAULT_FALLBACK_HORIZON_S``。
 
     python test/manual/test_regret_ledger.py
 """
@@ -195,18 +198,22 @@ def test_content_key_symmetry():
 
 
 def test_one_stamp_per_decision_and_first_miss():
-    """级联只落一个 stamp，span=全链；深页不允许 join。"""
+    """一次决策只落一个 stamp，span=本次腾出量；深页不允许 join。
+
+    这是账本契约（与驱动层是否级联无关）：span/chain 由调用方一次给足，
+    断点在更深页的请求不得 join（first-miss 归因）。
+    """
     print("[2] one stamp per decision; only the shallowest page can join")
     led, clock = _ledger()
     ids = list(range(100))
     ns = rl.namespace_key(None, None)
-    # 一次决策腾出 [16, 48)：浅节点 [16,32) + 级联清理的 [32,48)
+    # 一次决策腾出 [16, 48)：浅节点 [16,32) + 同链的 [32,48)
     window = ids[0:17]
     led.on_evict(
         key=_key(window, 16, 1, base=0, ns=ns),
         span=32,
         source="one_shot",
-        queue="random",
+        queue="trans",
         share=0,
         chain=2,
         depth=16,
@@ -233,40 +240,51 @@ def test_one_stamp_per_decision_and_first_miss():
 
 
 def test_horizon_curve_and_censoring():
-    """没到 H 的 stamp 是 censored，不是「没回访」。"""
-    print("[3] censoring must be explicit; own-H uses the queue's T50")
+    """没到 H 的 stamp 是 censored，不是「没回访」。
+
+    own 列的 H 已无按队 T50 可言：所有 VALUE_QUEUES 统一回退政策视野
+    ``DEFAULT_FALLBACK_HORIZON_S``。
+    """
+    print("[3] censoring must be explicit; own-H falls back to the policy horizon")
+    check(
+        rl.queue_horizons_from_policy()
+        == {q: rl.DEFAULT_FALLBACK_HORIZON_S for q in hu.VALUE_QUEUES},
+        "per-queue horizon must be the policy fallback for every VALUE_QUEUES",
+    )
     led, clock = _ledger()
     ids = list(range(50))
     ns = rl.namespace_key(None, None)
-    # agentic：own H = T50 ≈ 6.11s；同一 stamp 在 H=30 档必然也命中
+    # struct：own H = 政策视野 120s；同一 stamp 在 H=30 档必然也命中
     led.on_evict(
-        key=_key(ids, 8, 1, ns=ns), span=10, source="value:agentic",
-        queue="agentic", share=0, chain=1, depth=8, elapsed=1.0, ts=0.0,
+        key=_key(ids, 8, 1, ns=ns), span=10, source="priced:struct",
+        queue="struct", share=0, chain=1, depth=8, elapsed=1.0, ts=0.0,
     )
     led.on_request(key=_key(ids, 8, 1, ns=ns), recompute=42, prompt=50, ts=3.0)
     rep = led.report()
-    cell = rep["groups"]["queue"]["own"]["agentic"]
-    check(abs(rep["queue_horizon"]["agentic"] - hu.reuse_interval_median(
-        hu.HeterCacheNodeTag.QAGENT)) < 1e-9, "own H must be the queue's T50")
-    check(cell["regret_pct"] == 100.0, "hit at age 3 <= T50(6.1) -> 100%")
+    cell = rep["groups"]["queue"]["own"]["struct"]
+    check(
+        abs(rep["queue_horizon"]["struct"] - rl.DEFAULT_FALLBACK_HORIZON_S) < 1e-9,
+        "own H must be the policy fallback horizon",
+    )
+    check(cell["regret_pct"] == 100.0, "hit at age 3 <= 120s -> 100%")
     check(cell["censored_pct"] == 0.0, "joined stamp is not censored")
-    # chat 的 own H ≈ 118s：一个 3s 内没回访的 stamp 在 H=30 档还是 censored
+    # private 的 own H 同为 120s：一个 3s 内没回访的 stamp 在 H=30 档还是 censored
     led2, clock2 = _ledger()
     led2.on_evict(
-        key=_key(ids, 8, 1, ns=ns), span=10, source="value:chat",
-        queue="chat", share=0, chain=1, depth=8, elapsed=1.0, ts=0.0,
+        key=_key(ids, 8, 1, ns=ns), span=10, source="priced:private",
+        queue="private", share=0, chain=1, depth=8, elapsed=1.0, ts=0.0,
     )
     clock2.advance(10.0)
     rep = led2.report()
-    cell = rep["groups"]["queue"]["own"]["chat"]
+    cell = rep["groups"]["queue"]["own"]["private"]
     check(cell["regret_pct"] == 0.0, "no revisit yet -> 0 regret")
     check(cell["censored_pct"] == 100.0,
-          f"age 10s < T50(118s) must be censored, got {cell['censored_pct']}")
-    check(rep["groups"]["queue"][30.0]["chat"]["censored_pct"] == 100.0,
+          f"age 10s < 120s must be censored, got {cell['censored_pct']}")
+    check(rep["groups"]["queue"][30.0]["private"]["censored_pct"] == 100.0,
           "age 10s < H=30 is censored too")
     clock2.advance(1000.0)
     rep = led2.report()
-    cell = rep["groups"]["queue"]["own"]["chat"]
+    cell = rep["groups"]["queue"]["own"]["private"]
     check(cell["censored_pct"] == 0.0 and cell["regret_pct"] == 0.0,
           "past H with no revisit -> observed negative, not censored")
 
@@ -278,18 +296,18 @@ def test_overwrite_and_expiry():
     ids = list(range(50))
     ns = rl.namespace_key(None, None)
     key = _key(ids, 8, 1, ns=ns)
-    led.on_evict(key=key, span=10, source="one_shot", queue="random",
+    led.on_evict(key=key, span=10, source="one_shot", queue="trans",
                  share=0, chain=1, depth=8, elapsed=1.0, ts=0.0)
-    led.on_evict(key=key, span=20, source="value:chat", queue="chat",
+    led.on_evict(key=key, span=20, source="priced:private", queue="private",
                  share=0, chain=1, depth=8, elapsed=1.0, ts=5.0)
     check(led._dropped == 1, f"old stamp overwritten, dropped={led._dropped}")
     # 没过保留期：join 归给第二次决策（span=20）
     led.on_request(key=key, recompute=40, prompt=50, ts=6.0)
-    cell = led.report()["groups"]["queue"]["own"]["chat"]
+    cell = led.report()["groups"]["queue"]["own"]["private"]
     check(cell["regret"] == 20, f"regret must follow the newest decision, got {cell}")
     # 过期：旧内容逐出后 100s 才回访，坟场里已经没有它
     led2, clock2 = _ledger(retain_s=50.0)
-    led2.on_evict(key=key, span=10, source="one_shot", queue="random",
+    led2.on_evict(key=key, span=10, source="one_shot", queue="trans",
                   share=0, chain=1, depth=8, elapsed=1.0, ts=0.0)
     clock2.advance(100.0)
     joined = led2.on_request(key=key, recompute=40, prompt=50)
@@ -306,23 +324,28 @@ def test_join_rate_zero_warns():
     check("WARN" in text, f"render must warn when nothing joins:\n{text}")
 
 
-def test_calibration_uses_queue_distribution():
-    """校准：预测值来自该队列的复用分布，实测值来自 join。"""
-    print("[6] calibration: predicted (lognormal) vs realized")
+def test_calibration_disabled_without_distribution():
+    """校准随队列复用分布一起删除：_predicted 恒 None，校准曲线恒空。
+
+    S3-heter 起队列级 lognormal 复用分布已删，「决策时刻应给的 P_return」
+    无从复算；账本必须显式给出空校准，而不是编一个数。
+    """
+    print("[6] calibration is disabled: predicted is always None")
+    check(
+        rl.RegretLedger._predicted("struct", 0.0, 120.0) is None
+        and rl.RegretLedger._predicted("private", 5.0, 30.0) is None,
+        "_predicted must return None for every queue/horizon",
+    )
     led, clock = _ledger()
     ids = list(range(50))
     ns = rl.namespace_key(None, None)
-    t50 = hu.reuse_interval_median(hu.HeterCacheNodeTag.QAGENT)
-    # elapsed=0、H=T50：P(reuse in (0, T50]) = CDF(T50) = 0.5
-    led.on_evict(key=_key(ids, 8, 1, ns=ns), span=10, source="value:agentic",
-                 queue="agentic", share=0, chain=1, depth=8, elapsed=0.0, ts=0.0)
-    led.on_request(key=_key(ids, 8, 1, ns=ns), recompute=40, prompt=50, ts=t50 / 2)
-    calib = led.report()["calibration"]["own"]
-    bucket = next(iter(calib.values()))
-    check(abs(bucket["predicted"] - 0.5) < 0.01,
-          f"predicted must be ~0.5 at elapsed=0,H=T50, got {bucket['predicted']}")
-    check(bucket["realized"] == 1.0, f"realized must be 1.0, got {bucket['realized']}")
-    check(bucket["tokens"] == 10, f"token-weighted, got {bucket['tokens']}")
+    led.on_evict(key=_key(ids, 8, 1, ns=ns), span=10, source="priced:struct",
+                 queue="struct", share=0, chain=1, depth=8, elapsed=0.0, ts=0.0)
+    led.on_request(key=_key(ids, 8, 1, ns=ns), recompute=40, prompt=50, ts=3.0)
+    rep = led.report()
+    check(rep["calibration"]["own"] == {},
+          f"calibration must stay empty without a reuse distribution, "
+          f"got {rep['calibration']['own']}")
 
 
 def test_reset_and_cap():
@@ -333,7 +356,7 @@ def test_reset_and_cap():
     ns = rl.namespace_key(None, None)
     for i in range(3):
         led.on_evict(key=_key(ids, i, 1, ns=ns), span=1, source="one_shot",
-                     queue="random", share=0, chain=1, depth=i,
+                     queue="trans", share=0, chain=1, depth=i,
                      elapsed=1.0, ts=float(i))
     check(len(led._stamps) == 2 and led._dropped == 1,
           f"cap must keep newest 2, stamps={len(led._stamps)} dropped={led._dropped}")
@@ -382,7 +405,6 @@ def _cache(st, nodes, led, clock):
     cache._regret = led
     cache._regret_source = "unknown"
     cache._hit_recorder = None
-    cache.force_agentic = False
     cache.token_to_kv_pool_allocator = FakeAllocator()
     cache.kv_events = FakeEvents()
     cache.metrics = []
@@ -401,8 +423,12 @@ def _cache(st, nodes, led, clock):
 
 
 def test_driver_stamps_one_decision():
-    """one-shot 级联：一个 stamp、span=全链、source/queue 取牺牲节点口径。"""
-    print("[8] driver: cascade eviction produces exactly one stamp")
+    """one-shot 单节点淘汰：一个 stamp、span=节点自身、source/queue 取牺牲节点口径。
+
+    级联删除已移除（``_evict_one`` 只释放牺牲节点）：父链留在树上，本轮只落
+    一个 span=叶节点的 stamp。
+    """
+    print("[8] driver: single-node eviction produces exactly one stamp")
     clock = FakeClock(1000.0)
     st = _strategy(clock, {"t1": hu.SessionType.TRANS})
     led, _ = _ledger(now=clock)
@@ -412,25 +438,27 @@ def test_driver_stamps_one_decision():
     leaf.parent = parent
     cache = _cache(st, [parent], led, clock)
     cache.evictable_leaves = {leaf}
-    check(st.is_one_shot(leaf) is True, "sanity: idle trans leaf is one-shot")
+    check(st.is_one_shot(leaf) is True, "sanity: unused trans leaf is one-shot")
 
     result = cache.evict(base.EvictParams(num_tokens=8))
-    check(result.num_tokens_evicted == 32,
-          f"cascade must free the whole chain, got {result.num_tokens_evicted}")
+    check(result.num_tokens_evicted == 16,
+          f"no cascade: only the victim leaf is freed, got {result.num_tokens_evicted}")
+    check(leaf in cache.deleted and parent not in cache.deleted,
+          "the parent chain must survive the leaf's eviction")
     check(len(led._stamps) == 1, f"one stamp per decision, got {len(led._stamps)}")
     stamp = next(iter(led._stamps.values()))
     # stamp: [ts, span, source, queue, rule, share, chain, depth, elapsed, hit_age]
-    check(stamp[1] == 32, f"span must be the whole chain, got {stamp[1]}")
+    check(stamp[1] == 16, f"span must be the victim node alone, got {stamp[1]}")
     check(stamp[2] == "one_shot", f"source must follow the arbitration, got {stamp[2]}")
     check(stamp[4] == "one_shot_key", f"rule derived from source, got {stamp[4]}")
-    check(stamp[6] == 2, f"chain must count both nodes, got {stamp[6]}")
-    check(stamp[7] == 0, f"depth is the break page (parent's), got {stamp[7]}")
+    check(stamp[6] == 1, f"chain must count the single released node, got {stamp[6]}")
+    check(stamp[7] == 16, f"depth is the leaf's break page, got {stamp[7]}")
 
-    # 回访：断点在浅页（matched=0）→ join 到整链 span
+    # 回访：断点页（matched=16，叶节点首页）→ join 到这个 stamp
     ids = parent.key.raw_token_ids() + leaf.key.raw_token_ids()
     joined = led.on_request(
-        key=rl.content_key(ids, 0, 1, ns=rl.namespace_key(None, None)),
-        recompute=32, prompt=32,
+        key=rl.content_key(ids, 16, 1, ns=rl.namespace_key(None, None)),
+        recompute=16, prompt=32,
     )
     check(joined is True, "returning request at the break page must join")
     cell = led.report()["groups"]["source"]["own"]["one_shot"]
@@ -449,26 +477,27 @@ def test_driver_without_ledger_is_inert():
     cache = _cache(st, [parent], None, clock)
     cache.evictable_leaves = {leaf}
     result = cache.evict(base.EvictParams(num_tokens=8))
-    check(result.num_tokens_evicted == 32,
-          f"eviction must be unaffected, got {result.num_tokens_evicted}")
+    check(result.num_tokens_evicted == 16,
+          f"eviction must be unaffected (single node, no cascade), "
+          f"got {result.num_tokens_evicted}")
 
 
 def test_driver_window_walks_parent_chain():
     """_regret_window 从祖先链取页前上下文，与请求侧键等值。"""
     print("[10] driver: window walk == request-side content key")
     clock = FakeClock(1000.0)
-    st = _strategy(clock, {"a1": hu.SessionType.AGENTIC})
+    st = _strategy(clock, {"a1": hu.SessionType.PRIVATE})
     led, _ = _ledger(now=clock)
-    head = FakeNode(16, 0, "a1", hu.HeterCacheNodeTag.QAGENT, last_access=1000.0)
-    mid = FakeNode(16, 16, "a1", hu.HeterCacheNodeTag.QAGENT, last_access=1000.0)
-    tail = FakeNode(16, 32, "a1", hu.HeterCacheNodeTag.QAGENT, last_access=1000.0)
+    head = FakeNode(16, 0, "a1", hu.HeterCacheNodeTag.QSTRUCT, last_access=1000.0)
+    mid = FakeNode(16, 16, "a1", hu.HeterCacheNodeTag.QSTRUCT, last_access=1000.0)
+    tail = FakeNode(16, 32, "a1", hu.HeterCacheNodeTag.QSTRUCT, last_access=1000.0)
     head.children[mid.ckey] = mid
     mid.parent = head
     mid.children[tail.ckey] = tail
     tail.parent = mid
     cache = _cache(st, [head], led, clock)
 
-    window, base = cache._regret_window(tail)
+    window, base = cache._regret_window(tail, led.context)
     check(base == 16, f"base must back off to the context start, got {base}")
     ids = head.key.raw_token_ids() + mid.key.raw_token_ids() + tail.key.raw_token_ids()
     want = rl.content_key(ids, 32, 1, ns=rl.namespace_key(None, None))
@@ -486,7 +515,7 @@ def main():
         test_horizon_curve_and_censoring,
         test_overwrite_and_expiry,
         test_join_rate_zero_warns,
-        test_calibration_uses_queue_distribution,
+        test_calibration_disabled_without_distribution,
         test_reset_and_cap,
         test_driver_stamps_one_decision,
         test_driver_without_ledger_is_inert,

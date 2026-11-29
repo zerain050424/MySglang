@@ -7,7 +7,7 @@
 1. hook 的**匹配**逻辑（真的按模块名 + 类名命中，不是盲调）；
 2. 命中后用**真实** `HeterCacheRadixCache` 构造，`now` 被注入且传播到
    占用账本 / 遥测 / 会话账本；
-3. 节点时间戳与老化 TTL 真的跟模拟时钟走（步进 179.9 / 180.0 翻转）；
+3. 节点时间戳与老化 TTL 真的跟模拟时钟走（步进 1799.9 / 1800.0 翻转）；
 4. 显式传入的 `now`（离线仿真 / 单测）不被覆盖。
 
     PYTHONPATH=$PWD/python python -m pytest -q test/manual/test_sim_clock_injection.py
@@ -104,7 +104,9 @@ def _build(sym, *, now=None):
         mock_allocator=TokenAllocator(4096),
         page_size=1,
         eviction_policy="heter_cache",
-        eviction_policy_config={"value": {"horizon_s": 120.0, "floor_tokens": 2048.0}},
+        # queue_ttl 模式：private 按固定 TTL 老化（默认 session_life 模式
+        # 下 private 走会话寿命判定，固定 TTL 不可达）。
+        eviction_policy_config={"share": {"ageing_mode": "queue_ttl"}},
         now=now,
     )
 
@@ -176,10 +178,18 @@ def test_real_heter_cache_follows_the_simulator_clock():
 
     # 1) 缓存层的时钟 == 模拟器逻辑时钟
     assert cache._now() == pytest.approx(StateManager.get_global_clock())
-    # 2) 经 use_clock 传播到三个协作者（会话账本是 is_one_shot 的差值来源）
-    assert cache.occupancy._now() == pytest.approx(StateManager.get_global_clock())
+    # 2) 经策略 use_clock 传播到协作者（会话账本是 is_one_shot 的差值来源；
+    #    占用账本层已随重构删除，时钟目标是遥测 / 会话账本 / 后悔门 / 定价器）
+    strategy = cache.eviction_strategy
+    assert strategy._now() == pytest.approx(StateManager.get_global_clock())
     assert cache.telemetry._now() == pytest.approx(StateManager.get_global_clock())
     assert cache.session_registry._now() == pytest.approx(
+        StateManager.get_global_clock()
+    )
+    assert strategy.regret_gate._now() == pytest.approx(
+        StateManager.get_global_clock()
+    )
+    assert strategy.priced_fallback._now() == pytest.approx(
         StateManager.get_global_clock()
     )
 
@@ -189,8 +199,8 @@ def test_real_heter_cache_follows_the_simulator_clock():
     assert leaf.last_access_time < 1e6, "看起来是墙钟（monotonic 量级）"
 
     # 4) 老化 TTL 真的按模拟秒翻转
-    leaf.queue_tag = sym["HeterCacheNodeTag"].QAGENT
-    ttl = cache.eviction_strategy.share.ageing_ttl_s["agentic"]
+    leaf.queue_tag = sym["HeterCacheNodeTag"].QPRIVATE
+    ttl = cache.eviction_strategy.share.ageing_ttl_s["private"]
     StateManager.step_global_clock(ttl - 0.1)
     assert cache.eviction_strategy.is_aged(leaf) is False
     StateManager.step_global_clock(0.1)

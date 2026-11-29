@@ -110,6 +110,9 @@ _stub_module("sglang.srt.mem_cache.events", KVCacheEventRecorder=object)
 hu = _load(
     "sglang.srt.mem_cache.heter_cache.utils", os.path.join(_HC_DIR, "utils.py")
 )
+_load(
+    "sglang.srt.mem_cache.heter_cache.ghost", os.path.join(_HC_DIR, "ghost.py")
+)
 _load("sglang.srt.mem_cache.heter_cache.selector", os.path.join(_HC_DIR, "selector.py"))
 _load(
     "sglang.srt.mem_cache.heter_cache.node_share", os.path.join(_HC_DIR, "node_share.py")
@@ -161,7 +164,6 @@ def _make_cache(now=1000.0):
     cache._hit_recorder = None
     cache._s3_fifo = None          # S3-FIFO 钩子缺席 = 走普通 LRU 路径
     cache._tlru_bookkeeping = False
-    cache.force_agentic = False
     cache.share_on_hit = None
     cache.share_on_split = None
     cache.session_registry = hu.SessionRegistry()
@@ -282,30 +284,29 @@ def test_split_inherits_reuse_count():
 
 
 def test_rewalk_does_not_retag():
-    """回扫不得改写 queue_tag：它没有会话上下文，legacy 分支会按 delta<8s 猜 QAGENT。
+    """回扫不得改写 queue_tag：它没有会话上下文，整段标签逻辑被跳过。
 
-    `cache_unfinished_req` 的回扫不带 req → `session_id is None`，`_record_node_hit`
-    会落进 `elif state is None or session_id is None:` 分支，把刚在 insert 时按会话
-    类型盖好章的节点改成 QAGENT（delta≈0）。这个假标签会同时带偏 VD 的按队列归因
-    与 `queue_order`，所以 `count_reuse=False` 时整段标签逻辑都要跳过。
+    `cache_unfinished_req` 的回扫不带 req → `session_id is None`。新口径下
+    标签只由复用溯源改写（同会话命中升 QPRIVATE、跨会话命中升 QSTRUCT），
+    且只在 `count_reuse=True` 时允许改写；legacy 的 delta<8s 猜测分支已整体
+    删除。非 heter 缓存（`_heter=None`）则任何路径都不改标签：节点永远保持
+    insert 时的出生标签。
     """
-    print("[6] a rewalk never retags")
-    cache = _make_cache()  # now = 1000.0
-    # 挂一个真策略，让 legacy 重标分支真的可达。
-    cache._heter = ep.HeterCacheStrategy()
+    print("[6] a rewalk never retags; non-heter cache never retags")
+    cache = _make_cache()  # now = 1000.0，_heter=None
 
     just_written = _attach(cache, [1, 2, 3])
-    just_written.queue_tag = hu.HeterCacheNodeTag.QCHAT
-    just_written.last_access_time = 1000.0  # delta≈0 → legacy 分支会判成 QAGENT
+    just_written.queue_tag = hu.HeterCacheNodeTag.QPRIVATE  # insert 时的出生标签
+    just_written.last_access_time = 1000.0
 
     _match(cache, [1, 2, 3], count_reuse=False)
-    check(just_written.queue_tag is hu.HeterCacheNodeTag.QCHAT,
+    check(just_written.queue_tag is hu.HeterCacheNodeTag.QPRIVATE,
           f"a rewalk must not retag, got {just_written.queue_tag}")
 
-    # 真读一次之后照常按会话类型改写（此处无 req，走 legacy → QAGENT，属预期）
+    # 真读一次之后标签也不动：_heter=None 时不做任何改写，保持出生标签
     _match(cache, [1, 2, 3])
-    check(just_written.queue_tag is hu.HeterCacheNodeTag.QAGENT,
-          "an admission match may still retag via the legacy branch, got "
+    check(just_written.queue_tag is hu.HeterCacheNodeTag.QPRIVATE,
+          "_heter=None 时 admission match 也不改写标签，got "
           f"{just_written.queue_tag}")
 
 
