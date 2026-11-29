@@ -176,6 +176,7 @@ def run_cell(cell: str, arms: list[str], args) -> dict:
             res = _run_once(
                 sessions, specs, cap=args.cap, page=args.page, seed=args.seed,
                 svc=svc, eviction_policy="heter_cache",
+                policy_config=getattr(args, "policy_config", None) or None,
             )
         elif arm == "tlru":
             res = _run_once(
@@ -233,10 +234,13 @@ def main() -> None:
     p.add_argument("--records-dir", default=str(BENCH_DIR / "mixexp" / "result" / "sim_exp3_records"),
                    help="逐请求 records.jsonl 落盘目录（空字符串关闭）")
     p.add_argument("--out", default=None, help="可选结果 JSON 输出路径")
+    p.add_argument("--policy-config", default="",
+                   help='JSON policy_config 透传给 heter_cache 臂')
     args = p.parse_args()
 
     cells = [c.strip() for c in args.cells.split(",") if c.strip()]
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
+    args.policy_config = json.loads(args.policy_config) if args.policy_config else None
 
     summary = {}
     for c in cells:
