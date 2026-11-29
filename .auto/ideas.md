@@ -20,3 +20,14 @@
 - [ ] mooncake gap 10-60s 桶回退（41.17→38.89）的成因分析：
   8 样本 gap 窗口的生存估计对慢化会话偏乐观，可试「gap 窗口自适应 floor」。
 - [ ] bailian OPT 臂补跑（历史轮因实例重启未落盘），补齐上界参照。
+
+## H8 证伪记录（2026-11-29 第 8 cell）
+- hazard_release_trust（floor 随样本量缩放）：M2 持平 35.32，freq-B 仍 −0.85pp。证伪。
+- 逐请求记录诊断锁定 B 退化来源：ShareGPT −9.15pp（Struct +1.09pp）。
+  机制：突发到达下 GAP_WINDOW=8 的滑窗让 burst 内小间隔挤掉 burst 间大间隔，
+  max(gaps) 塌缩 → 释放误伤存活会话。属滑窗统计对突发到达的系统性偏差。
+- 剩余路线（均需新机制或用户批准）：
+  a) SessionState 记 running max-gap（不遗忘历史最大间隔）作为释放下界——
+     可救突发会话，但需验证不破坏 bailian 释放收益（死链 el 仍会越过历史最大）。
+  b) Stage 0 带内 hazard 排序（锁定项，需用户批准）。
+  c) bailian OPT 臂补跑（纯测量，~50min）。
