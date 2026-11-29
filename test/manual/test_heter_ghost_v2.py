@@ -558,6 +558,26 @@ def test_hazard_and_weakpromo():
     clock["t"] = 1060.0
     check(abs(fb._hazard_scale(node, "private") - 1.0) < 1e-9,
           "el=70 > max gap → 回落 φ=1")
+    # 9a-2. hazard_release：φ=S(el)，释放模式
+    clock["t"] = 1000.0  # 复位时钟（上一段已推到 1060）
+    hu.SessionRegistry.reset_global()
+    st_rel = ep.HeterCacheStrategy(
+        share={}, regret_gate={"hazard_release": True}, now=lambda: clock["t"]
+    )
+    st_rel.use_clock(lambda: clock["t"])
+    fbr = st_rel.priced_fallback
+    reg2 = st_rel.session_registry
+    reg2.promote_private("sr", gap_s=50.0, now=990.0)
+    noder = rc.TreeNode()
+    noder.session_id = "sr"
+    check(abs(fbr._hazard_scale(noder, "private") - 1.0) < 1e-9,
+          "release: el=10 < min gap → φ=1 全额保护")
+    clock["t"] = 1025.0  # el=35，半个间隔样本
+    check(abs(fbr._hazard_scale(noder, "private") - 0.5) < 1e-9,
+          "release: el=35 → φ=0.5 半释放")
+    clock["t"] = 1060.0
+    check(abs(fbr._hazard_scale(noder, "private") - 0.0) < 1e-9,
+          "release: el=70 > max gap → φ=0 罚项归零")
     check(abs(fb._hazard_scale(node, "struct") - 1.0) < 1e-9,
           "struct 队列不参与 hazard")
     # κ=0（默认）恒 1
