@@ -55,6 +55,7 @@ def analyze_arm_records(
     records_path: pathlib.Path,
     *,
     prefill_tokens_per_s: float,
+    attn_cross_tokens: Optional[float] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """分析单个实验臂的 records.jsonl，返回 (summary_metrics, bucket_metrics)。"""
     total_reqs = 0
@@ -68,6 +69,8 @@ def analyze_arm_records(
     followup_zero_hit = 0
 
     ttfts_ms: List[float] = []
+    waits_ms: List[float] = []
+    recomps_ms: List[float] = []
     goodput_counts = {slo: 0 for slo in SLO_THRESHOLDS_MS}
 
     turn_stats: Dict[str, List[int]] = {b: [0, 0, 0] for b in TURN_BUCKETS}
@@ -111,8 +114,14 @@ def analyze_arm_records(
 
             if arr_t is not None and disp_t is not None:
                 wait_s = max(0.0, float(disp_t) - float(arr_t))
-                ttft = (wait_s + max(0, plen - hit) / float(prefill_tokens_per_s)) * 1000.0
+                u = max(0, plen - hit)
+                recomp_s = u / float(prefill_tokens_per_s)
+                if attn_cross_tokens is not None and attn_cross_tokens > 0:
+                    recomp_s *= 1.0 + (hit + 0.5 * u) / float(attn_cross_tokens)
+                ttft = (wait_s + recomp_s) * 1000.0
                 ttfts_ms.append(ttft)
+                waits_ms.append(wait_s * 1000.0)
+                recomps_ms.append(recomp_s * 1000.0)
                 for slo in SLO_THRESHOLDS_MS:
                     if ttft <= slo:
                         goodput_counts[slo] += 1
@@ -138,6 +147,8 @@ def analyze_arm_records(
                 source_stats[src][2] += hit
 
     ttfts_ms.sort()
+    waits_ms.sort()
+    recomps_ms.sort()
     n_ttft = len(ttfts_ms)
     hit_rate_pct = (100.0 * hit_tokens / prompt_tokens) if prompt_tokens > 0 else 0.0
     wcl_pct = (100.0 * followup_zero_hit / followup_reqs) if followup_reqs > 0 else 0.0
@@ -157,6 +168,10 @@ def analyze_arm_records(
         "ttft_p50_ms": round(_pct(ttfts_ms, 50), 2),
         "ttft_p90_ms": round(_pct(ttfts_ms, 90), 2),
         "ttft_p99_ms": round(_pct(ttfts_ms, 99), 2),
+        "wait_p50_ms": round(_pct(waits_ms, 50), 2),
+        "wait_p90_ms": round(_pct(waits_ms, 90), 2),
+        "recomp_p50_ms": round(_pct(recomps_ms, 50), 2),
+        "recomp_p90_ms": round(_pct(recomps_ms, 90), 2),
         "followup_requests": followup_reqs,
         "followup_zero_hit": followup_zero_hit,
         "whole_chain_loss_pct": round(wcl_pct, 2),
@@ -188,6 +203,7 @@ def analyze_dataset(
     records_dir: pathlib.Path,
     *,
     prefill_tokens_per_s: float,
+    attn_cross_tokens: Optional[float] = None,
     arms: Iterable[str] = ARM_ORDER,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """汇总单个数据集下所有已完成实验臂的指标，并计算 OPT Gap。"""
@@ -198,7 +214,11 @@ def analyze_dataset(
         rec_path = records_dir / f"{arm}.records.jsonl"
         if not rec_path.is_file():
             continue
-        s, b = analyze_arm_records(rec_path, prefill_tokens_per_s=prefill_tokens_per_s)
+        s, b = analyze_arm_records(
+            rec_path,
+            prefill_tokens_per_s=prefill_tokens_per_s,
+            attn_cross_tokens=attn_cross_tokens,
+        )
         summaries[arm] = s
         buckets[arm] = b
 
@@ -290,8 +310,20 @@ def main() -> None:
     args = parser.parse_args()
 
     defaults = {
-        "mooncake": {"cap": 4_000_000, "page_size": 512, "prefill_tokens_per_s": 100_000.0, "max_prefill_tokens": 131_072},
-        "bailian": {"cap": 1_500_000, "page_size": 16, "prefill_tokens_per_s": 35_000.0, "max_prefill_tokens": 131_072},
+        "mooncake": {
+            "cap": 4_000_000,
+            "page_size": 512,
+            "prefill_tokens_per_s": 250_000.0,
+            "attn_cross_tokens": 16_384.0,
+            "max_prefill_tokens": 131_072,
+        },
+        "bailian": {
+            "cap": 1_500_000,
+            "page_size": 16,
+            "prefill_tokens_per_s": 100_000.0,
+            "attn_cross_tokens": 16_384.0,
+            "max_prefill_tokens": 131_072,
+        },
     }
     all_summaries: Dict[str, Any] = {}
     all_buckets: Dict[str, Any] = {}
@@ -307,6 +339,7 @@ def main() -> None:
             ds,
             ds_rec_dir,
             prefill_tokens_per_s=cfg["prefill_tokens_per_s"],
+            attn_cross_tokens=cfg.get("attn_cross_tokens"),
         )
         all_summaries[ds] = s
         all_buckets[ds] = b

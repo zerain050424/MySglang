@@ -263,19 +263,20 @@ class EngineScheduler:
         running: List[ActiveReq],
         heap: List[Tuple[float, int, str, int]],
     ) -> Tuple[float, Optional[ActiveReq]]:
-        tokens = sum(state.charge for state in admitted)
+        items = [(state.charge, state.prefilled) for state in admitted]
         if chunked is not None:
-            tokens += chunked.charge
+            items.append((chunked.charge, chunked.prefilled))
+        tokens = sum(u for u, _ in items)
         self._max_prefill_batch_tokens = max(self._max_prefill_batch_tokens, tokens)
         self._max_prefill_batch_size = max(
-            self._max_prefill_batch_size, len(admitted) + (1 if chunked else 0)
+            self._max_prefill_batch_size, len(items)
         )
         self._inflight_peak = max(
             self._inflight_peak,
-            len(running) + len(admitted) + (1 if chunked is not None else 0),
+            len(running) + len(items),
         )
 
-        now += self.service.prefill(tokens)
+        now += self.service.prefill_batch(items)
         self.lifecycle.clock.advance_to(now)
 
         next_chunked: Optional[ActiveReq] = None

@@ -4,34 +4,61 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Optional
+from typing import Iterable, Optional, Tuple
 
 
 @dataclass(frozen=True)
 class ServiceModel:
-    """线性近似请求在服务端的 Prefill 与 Decode 耗时。
+    """请求在服务端的 Prefill 与 Decode 耗时模型。
 
-    虚拟时钟环境没有真实流式读取过程，必须显式估计完成时刻，否则闭环多轮间隔将退化为零延迟，导致缓存老化判据失真。
+    当 ``attn_cross_tokens`` 为 ``None`` 时为纯线性模型；设置特征交叉长度
+    ``L_cross = attn_cross_tokens`` 后，引入位置深度加权注意力代价：
+
+        T_prefill(U, M) = (U / v0) * (1 + (M + U / 2) / L_cross)
+
+    其中 ``U`` 为本次需重算的未命中 token 数，``M`` 为已命中的前缀长度。
     """
 
     prefill_base_s: float = 0.05
     prefill_tokens_per_s: float = 2000.0
     decode_tokens_per_s: float = 40.0
+    attn_cross_tokens: Optional[float] = None
 
     def __post_init__(self) -> None:
         if self.prefill_tokens_per_s <= 0 or self.decode_tokens_per_s <= 0:
             raise ValueError("token 速率必须为正")
+        if self.attn_cross_tokens is not None and self.attn_cross_tokens <= 0:
+            raise ValueError("attn_cross_tokens 必须为正或 None")
 
-    def __call__(self, prompt_tokens: int, out_tokens: int = 0) -> float:
+    def prefill_tokens_cost(self, uncached_tokens: int, cached_prefix: int = 0) -> float:
+        """不含基础开销的单条请求/分块 Prefill 耗时（秒）。"""
+        u = max(0, int(uncached_tokens))
+        if u == 0:
+            return 0.0
+        base = u / self.prefill_tokens_per_s
+        if self.attn_cross_tokens is None:
+            return base
+        m = max(0, int(cached_prefix))
+        return base * (1.0 + (m + 0.5 * u) / self.attn_cross_tokens)
+
+    def __call__(
+        self, prompt_tokens: int, out_tokens: int = 0, cached_prefix: int = 0
+    ) -> float:
         return (
             self.prefill_base_s
-            + max(0, prompt_tokens) / self.prefill_tokens_per_s
+            + self.prefill_tokens_cost(prompt_tokens, cached_prefix)
             + max(0, out_tokens) / self.decode_tokens_per_s
         )
 
-    def prefill(self, tokens: int) -> float:
-        """计算单批 extend tokens 的 Prefill 执行耗时。"""
-        return self.prefill_base_s + max(0, tokens) / self.prefill_tokens_per_s
+    def prefill(self, tokens: int, cached_prefix: int = 0) -> float:
+        """计算单批/单条 extend tokens 的 Prefill 执行耗时。"""
+        return self.prefill_base_s + self.prefill_tokens_cost(tokens, cached_prefix)
+
+    def prefill_batch(self, items: Iterable[Tuple[int, int]]) -> float:
+        """计算整批 Prefill 耗时；每项为 ``(uncached_tokens, cached_prefix)``。"""
+        return self.prefill_base_s + sum(
+            self.prefill_tokens_cost(u, m) for u, m in items
+        )
 
     def decode_step(self) -> float:
         """计算单步 Decode 耗时（按恒定 TPOT 建模）。"""

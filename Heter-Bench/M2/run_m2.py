@@ -45,7 +45,8 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
         "cap": 4_000_000,
         "page_size": 512,
-        "prefill_tokens_per_s": 100_000.0,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
         "decode_tokens_per_s": 40.0,
         "max_prefill_tokens": 131_072,
     },
@@ -53,7 +54,8 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "bailian_ab_mix.jsonl",
         "cap": 1_500_000,
         "page_size": 16,
-        "prefill_tokens_per_s": 35_000.0,
+        "prefill_tokens_per_s": 100_000.0,
+        "attn_cross_tokens": 16_384.0,
         "decode_tokens_per_s": 40.0,
         "max_prefill_tokens": 131_072,
     },
@@ -121,6 +123,7 @@ def _run_single_sim(
         prefill_base_s=0.0,
         prefill_tokens_per_s=float(ds_cfg["prefill_tokens_per_s"]),
         decode_tokens_per_s=float(ds_cfg["decode_tokens_per_s"]),
+        attn_cross_tokens=ds_cfg.get("attn_cross_tokens"),
     )
     eng = EngineConfig(
         schedule_policy="fcfs",
@@ -307,6 +310,7 @@ def main() -> None:
             ds,
             args.records_dir / ds,
             prefill_tokens_per_s=float(cfg["prefill_tokens_per_s"]),
+            attn_cross_tokens=cfg.get("attn_cross_tokens"),
             arms=arms,
         )
         all_summaries[ds] = s
