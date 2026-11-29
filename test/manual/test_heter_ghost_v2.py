@@ -379,12 +379,94 @@ def test_ghost_fifo_bound():
     check(m > 0 and sid == "new", "new 指纹可命中")
 
 
+# ---------------------------------------------------------------------------
+# 7. 回归：完整请求周期 match_prefix -> touch -> insert 不污染 gaps；
+#    Ghost bind_capacity 重算步长；消费后重写不被旧 FIFO 误删
+# ---------------------------------------------------------------------------
+def test_regressions():
+    print("[7] 回归：gaps 采样 / bind_capacity 步长 / Ghost seq 防误删")
+    # 7a. 缓存内同会话命中：promote_private 不得提前覆写 st.last_active
+    clock = {"t": 100.0}
+    cache, st = _make_cache(clock)
+    cache.session_registry.touch("slow", rid="r1", prompt_len=64)
+    _insert(cache, list(range(64)), "slow")
+
+    # Turn 2 在 120s 后到达，match_prefix 命中，2s 后落盘 touch
+    clock["t"] = 220.0
+    req2 = SimpleNamespace(rid="r2", session_id="slow")
+    cache.match_prefix(
+        bpc.MatchPrefixParams(
+            key=rc.RadixKey(array("q", list(range(64))), None),
+            req=req2,
+        )
+    )
+    clock["t"] = 222.0
+    cache.session_registry.touch("slow", rid="r2", prompt_len=128)
+    s_slow = cache.session_registry.get("slow")
+    check(
+        s_slow is not None
+        and s_slow.session_type is hu.SessionType.PRIVATE
+        and len(s_slow.gaps) == 1
+        and abs(s_slow.gaps[0] - 122.0) < 1e-9,
+        f"缓存内命中后 touch 仍记录真实轮间隔 122s，实际 {getattr(s_slow, 'gaps', None)}",
+    )
+
+    # 7b. 同会话 Ghost 命中（会话尚在 empty_grace 内未被 sweep）：touch + insert 不双记 gap
+    clock["t"] = 500.0
+    cache2, st2 = _make_cache(clock)
+    cache2.session_registry.touch("s_grace", rid="g1", prompt_len=64)
+    _insert(cache2, list(range(64)), "s_grace")
+    v = _find_leaf(cache2, list(range(64)))
+    st2.record_evict(v)
+    cache2._delete_leaf(v)
+
+    clock["t"] = 530.0  # 30s < empty_grace(60s)，st 仍在注册表
+    cache2.session_registry.touch("s_grace", rid="g2", prompt_len=64)
+    _insert(cache2, list(range(64)), "s_grace")
+    sg = cache2.session_registry.get("s_grace")
+    check(
+        sg is not None
+        and sg.session_type is hu.SessionType.PRIVATE
+        and len(sg.gaps) == 1
+        and abs(sg.gaps[0] - 30.0) < 1e-9,
+        f"宽限期内 Ghost 命中不双记 gap，实际 {getattr(sg, 'gaps', None)}",
+    )
+
+    # 7c. bind_capacity 更新 page_size 后重算 _step（非 64 约数/倍数如 48/96）
+    g = ghost_mod.HeterGhostQueue(ratio=1.0, page_size=1, max_chunk_tokens=64)
+    g.bind_capacity(1000, page_size=48)
+    check(g._step == 48, f"page_size=48 时 _step 重算为 48，实际 {g._step}")
+    g.bind_capacity(1000, page_size=96)
+    check(g._step == 96, f"page_size=96 时 _step 重算为 96，实际 {g._step}")
+
+    # 7d. 消费后同键重写：旧 FIFO 弹出不得误删新写入的 GhostEntry
+    clock["t"] = 1000.0
+    cache3, st3 = _make_cache(clock, ghost_capacity=192)
+    _insert(cache3, [9] * 64, "a")
+    na = _find_leaf(cache3, [9] * 64)
+    st3.record_evict(na)  # seq=1, tokens=64
+    m, _, _ = st3.ghost.match_prefix(na)  # 消费 seq=1
+    check(m == 64, "首次 Ghost 命中并消费")
+
+    clock["t"] = 1010.0
+    st3.record_evict(na)  # seq=2 重写同键, tokens=128
+    _insert(cache3, [8] * 128, "b")
+    nb = _find_leaf(cache3, [8] * 128)
+    st3.record_evict(nb)  # seq=3, tokens=256 > 192 -> 弹出 seq=1
+    m2, sid2, ts2 = st3.ghost.match_prefix(na)
+    check(
+        m2 == 64 and sid2 == "a" and abs(ts2 - 1000.0) < 1e-9,
+        f"旧 seq=1 FIFO 弹出后 seq=2 仍可命中，got {(m2, sid2, ts2)}",
+    )
+
+
 def main():
     test_evict_writes_ghost()
     test_cross_session_ghost_hit()
     test_same_session_ghost_hit()
     test_effective_lat()
     test_ghost_fifo_bound()
+    test_regressions()
     if FAILS:
         print(f"\n{len(FAILS)} FAILED")
         return 1

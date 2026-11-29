@@ -970,9 +970,11 @@ class RadixCache(BasePrefixCache):
             ):
                 if node.queue_tag != HeterCacheNodeTag.QSTRUCT:
                     node.queue_tag = HeterCacheNodeTag.QPRIVATE
-                # 轮间隔由 touch 按请求流采样，这里只晋升、不重复记 gap。
+                # 轮间隔由 touch 按请求流采样：这里只晋升会话、不传 now，
+                # 避免提前把 st.last_active 推进到 match 时刻导致随后 _adopt->touch
+                # 把请求执行耗时当成轮间间隔写进 st.gaps。
                 self.session_registry.promote_private(
-                    session_id, gap_s=None, now=access_time
+                    session_id, gap_s=None, now=None
                 )
             else:
                 node.queue_tag = HeterCacheNodeTag.QSTRUCT
@@ -1124,6 +1126,7 @@ class RadixCache(BasePrefixCache):
                     cur._tlru_history_len = new_node._tlru_cached_prefix_len
                     cur = cur.parent
 
+            ghost_prefix = None
             if (
                 self._heter is not None
                 and new_node.queue_tag is HeterCacheNodeTag.QTRANS
@@ -1139,18 +1142,28 @@ class RadixCache(BasePrefixCache):
                     if matched < len(new_node.key):
                         target = self._split_node(new_node.key, new_node, matched)
                         self._update_leaf_status(target)
+                        ghost_prefix = target
                     if (
                         session_id is not None
                         and ghost_sid is not None
                         and session_id == ghost_sid
                     ):
-                        # 同会话 Ghost 命中：升 QPRIVATE、晋升会话、回填实测间隔。
+                        # 同会话 Ghost 命中：升 QPRIVATE、晋升会话；仅当会话账本
+                        # 尚未采到间隔（例如会话在 empty_grace 后已被 sweep，或直接
+                        # 调 insert 未经 _adopt->touch）时才用 now - ghost_ts 回填，
+                        # 避免与 _adopt 先行的 touch 在同一轮双记 gap。
+                        st_existing = self.session_registry.get(session_id)
+                        ghost_gap = (
+                            max(0.0, access_time - ghost_ts)
+                            if st_existing is None or not st_existing.gaps
+                            else None
+                        )
                         target.queue_tag = HeterCacheNodeTag.QPRIVATE
                         target.reuse_count += 1
                         target.reuse_self += 1
                         self.session_registry.promote_private(
                             session_id,
-                            gap_s=max(0.0, access_time - ghost_ts),
+                            gap_s=ghost_gap,
                             now=access_time,
                         )
                     else:
@@ -1164,6 +1177,8 @@ class RadixCache(BasePrefixCache):
             self._update_leaf_status(node)
             self._update_leaf_status(new_node)
             # Hash will be computed lazily during event emission
+            if ghost_prefix is not None:
+                self.kv_events.record_store(ghost_prefix)
             self.kv_events.record_store(new_node)
             node = new_node
         return total_prefix_length, node

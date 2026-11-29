@@ -48,31 +48,38 @@ class HeterGhostQueue:
         if ratio < 0.0:
             raise ValueError(f"ghost ratio must be >= 0.0, got {ratio}")
         self.ratio = float(ratio)
+        self._max_chunk_tokens = max(1, int(max_chunk_tokens))
         self._page_size = max(1, int(page_size))
-        p = self._page_size
         # chunk 步长严格取 page_size 的整数倍，保证 matched_tokens 页对齐。
-        self._step = (
-            p if p >= max_chunk_tokens else max(p, (max_chunk_tokens // p) * p)
-        )
+        self._step = self._compute_step(self._page_size, self._max_chunk_tokens)
         self._ghost_limit = 0  # bind_capacity 之前静默不写入
-        self._queue: collections.deque = collections.deque()  # (keys, tokens)
-        self._entries: Dict[bytes, Tuple[GhostEntry, int]] = {}  # key -> (entry, refcount)
+        self._queue: collections.deque = collections.deque()  # (keys, tokens, seq)
+        self._entries: Dict[bytes, Tuple[GhostEntry, int]] = {}  # key -> (entry, latest_seq)
+        self._seq = 0
         self._tokens = 0
         # ---- 观测 ----
         self._writes = 0
         self._hits = 0
         self._fifo_drops = 0
 
+    @staticmethod
+    def _compute_step(page_size: int, max_chunk_tokens: int) -> int:
+        p = max(1, int(page_size))
+        return p if p >= max_chunk_tokens else max(p, (max_chunk_tokens // p) * p)
+
     # ---- 容量 ----
     def bind_capacity(self, capacity_tokens: int, page_size: int = 1) -> None:
         """把 Ghost 容量绑定到缓存容量（ratio × capacity_tokens）。"""
         self._page_size = max(1, int(page_size))
+        self._step = self._compute_step(self._page_size, self._max_chunk_tokens)
         self._ghost_limit = (
             int(capacity_tokens * self.ratio) if capacity_tokens > 0 else 0
         )
         if self._ghost_limit <= 0:
             # 容量归零等价于关闭：清空既有条目，避免旧指纹在新口径下复活。
             self.reset()
+        else:
+            self._evict_overflow()
 
     @property
     def capacity_tokens(self) -> int:
@@ -162,29 +169,27 @@ class HeterGhostQueue:
         keys = self._node_keys(node)
         if not keys:
             return
+        self._seq += 1
+        seq = self._seq
         entry = GhostEntry(owner_sid=owner_sid, last_access_ts=float(ts))
-        self._queue.append((keys, tokens))
+        self._queue.append((keys, tokens, seq))
         self._tokens += tokens
         self._writes += 1
         for _pos, k in keys:
-            old = self._entries.get(k)
-            if old is None:
-                self._entries[k] = (entry, 1)
-            else:
-                # 同键重复写入：刷新溯源信息（最新一次淘汰的证据更贴近现在）。
-                self._entries[k] = (entry, old[1] + 1)
+            # 最新写入覆盖旧 seq：即使同键旧条目仍在 _queue 队头，FIFO 弹出时
+            # 因 seq 不匹配不会误删新条目（也免疫 match_prefix 消费后重写）。
+            self._entries[k] = (entry, seq)
+        self._evict_overflow()
+
+    def _evict_overflow(self) -> None:
         while self._tokens > self._ghost_limit and self._queue:
-            old_keys, old_tok = self._queue.popleft()
+            old_keys, old_tok, old_seq = self._queue.popleft()
             self._tokens -= old_tok
             self._fifo_drops += 1
             for _pos, k in old_keys:
-                old = self._entries.get(k)
-                if old is None:
-                    continue
-                if old[1] <= 1:
+                cur = self._entries.get(k)
+                if cur is not None and cur[1] == old_seq:
                     self._entries.pop(k, None)
-                else:
-                    self._entries[k] = (old[0], old[1] - 1)
 
     # ---- 查询（新插入节点的最长连续前缀命中）----
     def match_prefix(self, node) -> Tuple[int, Optional[str], float]:
@@ -240,6 +245,7 @@ class HeterGhostQueue:
     def reset(self) -> None:
         self._queue.clear()
         self._entries.clear()
+        self._seq = 0
         self._tokens = 0
         self._writes = 0
         self._hits = 0
