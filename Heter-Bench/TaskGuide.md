@@ -6,9 +6,9 @@
 
 ## 一、 当前分支、环境拓扑与硬性约束
 
-### 1. 代码分支状态（本地 & 远程均为 `W1-NEW-OPT`）
-- **本地工作区**：`/home/rain/MySglang`，分支 `W1-NEW-OPT`（基于 `W1-NEW` `2149f1c` 切出，暂未 push 到 GitHub `Mysglang-remote`）。
-- **远程计算服务器**：AutoDL 容器（`NVIDIA GeForce RTX 4080 32GB`，宿主机 `nproc=128`，**容器 cgroup 配额 16 核**，`503 GiB RAM`），仓库路径 `/root/MySglang`，分支 `W1-NEW-OPT`。
+### 1. 代码分支状态（本地 & 远程均为 `S3-heter`）
+- **本地工作区**：`/home/rain/MySglang`，分支 `S3-heter`（最新提交 `da89c96`，暂未 push 到 GitHub `Mysglang-remote`）。
+- **远程计算服务器**：AutoDL 容器（`NVIDIA GeForce RTX 4080 32GB`，宿主机 `nproc=128`，**容器 cgroup 配额 16 核**，`503 GiB RAM`），仓库路径 `/root/MySglang`，分支 `S3-heter`（已通过 git bundle 同步至 `da89c96`）。
 
 ### 2. 必须遵守的运行铁律
 1. **单线程 PyTorch 铁律**：远程宿主机 `nproc=128` 但容器配额仅 16 核，多进程仿真时**必须**在环境与进程内设置：
@@ -16,9 +16,10 @@
    OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
    ```
    并在 worker 内调用 `torch.set_num_threads(1)`，否则 8 个 worker × 64 线程 = 512 线程锁竞争会导致 5–10× 严重降速。
-2. **远程磁盘铁律**：远程 `/` 系统盘仅剩 **~3.0 GB（91% 满）**；所有原始数据、处理产物、大体积 `records.jsonl` 与日志**必须写入数据盘 `/root/autodl-tmp/`**（剩余 ~33 GB），并通过软链挂载到 `Heter-Bench/TaskData/`。
-3. **本机无 `torch` 完整链**：本地跑纯逻辑单测请用 stub 加载（参考 `test/manual/test_w1_new_opt_switches.py`）并加 `PYTHONDONTWRITEBYTECODE=1`；完整仿真统一在远程 `/root/miniconda3/bin/python3` 运行。
-4. **外网下载通道**：GitHub LFS 文件必须用 `https://media.githubusercontent.com/media/...`；Hugging Face 文件在远程必须用 `https://hf-mirror.com/...`。
+2. **远程磁盘铁律**：远程 `/` 系统盘仅剩 **~1.9 GB（94% 满）**；所有原始数据、处理产物、大体积 `records.jsonl` 与日志**必须写入数据盘 `/root/autodl-tmp/`**（剩余 ~29 GB），并通过软链挂载到 `Heter-Bench/TaskData/`。
+3. **非登录 SSH 跑 `opt` 臂需带 `ninja` 路径**：`opt` 臂构造 `use_map` 依赖 `native_hash` C++ 扩展，远程通过非登录 SSH 运行时须加 `PATH=/root/miniconda3/bin:$PATH`（`ninja` 位于 `/root/miniconda3/bin/ninja`）。
+4. **本机无 `torch` 完整链**：本地跑纯逻辑单测请用 stub 加载（参考 `test/manual/test_heter_ghost_v2.py`）并加 `PYTHONDONTWRITEBYTECODE=1`；完整仿真统一在远程 `/root/miniconda3/bin/python3` 运行。
+5. **外网下载通道**：GitHub LFS 文件必须用 `https://media.githubusercontent.com/media/...`；Hugging Face 文件在远程必须用 `https://hf-mirror.com/...`。
 
 ---
 
@@ -27,23 +28,28 @@
 ### 1. 核心淘汰策略（`python/sglang/srt/mem_cache/`）
 - **统一策略入口与工厂表**：[evict_policy.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/evict_policy.py)
   - 包含全部 8 臂：`LRUStrategy`、`FIFOStrategy`、`SLRUStrategy`、`LFUStrategy`、`S3FIFOStrategy`、`TLRUStrategy`、`OPTStrategy`、`HeterCacheStrategy`。
-  - Stage 0 准入判据 `HeterCacheStrategy.is_one_shot` 位于第 `561–580` 行（`W1-NEW-OPT` 新增开关 `share.one_shot_include_struct`）。
+  - Stage 0 准入判据 `HeterCacheStrategy.is_one_shot` 收敛为无豁免期两条件：已老化死链 ∪ 未复用的 `QTRANS` 瞬态节点。
 - **HeterCache 模块群**（`python/sglang/srt/mem_cache/heter_cache/`）：
-  - [utils.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/utils.py)：`SessionRegistry`（在线盲测分类器）、`ShareParams`（含 `one_shot_include_struct`）、`RegretGateParams`（含 `struct_share_scale_max`）。
+  - [ghost.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/ghost.py)：`HeterGhostQueue`（Stage 0 有界 FIFO 幽灵指纹环表，默认 `ghost_ratio=1.0`，采用单调 `seq` 防消费重写误删，`bind_capacity` 动态重算页对齐步长 `_step`）。
+  - [utils.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/utils.py)：去语义化三队列枚举（`QTRANS`/`QSTRUCT`/`QPRIVATE`）、`SessionType`（`TRANS`/`PRIVATE`）、`SessionRegistry`（`promote_private` / `touch` / `gaps`）、`ShareParams`（含 `ghost_ratio`）、`RegretGateParams`（含连续时间尺度 `tau_private_min/max_s`、`struct_share_scale_max`）。
   - [selector.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/selector.py)：两阶段流水线编排（Stage 0 `one_shot` → Stage 1 `PricedFallback`）。
-  - [override.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/override.py)：Stage 1 `PricedFallback`（时间尺度归一化 `_effective_lat` + 尾延迟后悔放大链形定价 + `W1-NEW-OPT` 新增 `struct` 跨会话共享度时间尺度调节）。
+  - [override.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/override.py)：Stage 1 `PricedFallback`（连续时间尺度 `_effective_lat` + 尾延迟后悔放大链形定价 + `cap_floor_by_session_L` / `hazard_release` 调优）。
   - [regret_gate.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/regret_gate.py)：单向尾延迟后悔门 $R_q^{\text{tail}} \to S_q$。
   - [node_share.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/node_share.py)：跨会话共享账本（`share_sessions` 按会话去重计数）。
   - [radix_cache.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/radix_cache.py)：`HeterCacheRadixCache` 执行层。
   - [bench_bridge.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/bench_bridge.py)：观测接缝（对接 `Heter-Bench/profile/`）。
 - **核心设计文档与论文实验总纲**：
-  - [Design.md](file:///home/rain/MySglang/Heter-Bench/Design.md)、[Experiments_Plan.md](file:///home/rain/MySglang/Heter-Bench/Experiments_Plan.md)。
+  - [Design.md](file:///home/rain/MySglang/Heter-Bench/Design.md)、[DESIGN_PLAN.md](file:///home/rain/MySglang/Heter-Bench/DESIGN_PLAN.md)、[Experiments_Plan.md](file:///home/rain/MySglang/Heter-Bench/Experiments_Plan.md)。
 
 ### 2. 离线前缀缓存仿真器（`sim/`）
 - [sim/core/config.py](file:///home/rain/MySglang/sim/core/config.py)：`SimConfig` 与 `build_policy_config`（已支持 `heter_cache` 的 `policy_config` 深度合并）。
-- [sim/drivers/engine.py](file:///home/rain/MySglang/sim/drivers/engine.py) & [sim/simulator.py](file:///home/rain/MySglang/sim/simulator.py)：`EngineScheduler`（同时支持闭环 `run_engine` 与**开环静态时间戳** `run_engine_open_loop`）。
+- [sim/workload/service.py](file:///home/rain/MySglang/sim/workload/service.py)：`ServiceModel` 现支持可选位置深度加权 Prefill 代价模型（`attn_cross_tokens = L_cross`）：
+  $$T_{\text{prefill}}(U, M) = \frac{U}{v_0} \cdot \Bigl(1 + \frac{M + U/2}{L_{\text{cross}}}\Bigr)$$
+  默认 `attn_cross_tokens=None` 保持旧线性口径向后兼容；提供 `prefill_tokens_cost(u, m)` 与 `prefill_batch(items)`。
+- [sim/drivers/engine.py](file:///home/rain/MySglang/sim/drivers/engine.py) & [sim/simulator.py](file:///home/rain/MySglang/sim/simulator.py)：`EngineScheduler`（`_finish_prefill` 已按请求 `(charge, prefilled)` 调用 `service.prefill_batch`；同时支持闭环 `run_engine` 与**开环静态时间戳** `run_engine_open_loop`）。
 - [sim/workload/m2_trace.py](file:///home/rain/MySglang/sim/workload/m2_trace.py)：M2 紧凑 block-hash JSONL 加载器（按 `[hash_id + 1] * seg_len` 确定性展开，安全低于 `OUTPUT_SENTINEL_BASE = 1<<30`）。
 - [sim/analysis/opt_map.py](file:///home/rain/MySglang/sim/analysis/opt_map.py)：Belady OPT 固定点时间轴构建。
+- [Heter-Bench/M2/run_m2.py](file:///home/rain/MySglang/Heter-Bench/M2/run_m2.py) & [Heter-Bench/M2/analyze_m2.py](file:///home/rain/MySglang/Heter-Bench/M2/analyze_m2.py)：M2 已启用 `attn_cross_tokens=16384`（64K 处约 `4.88×`）、`decode_tokens_per_s=160.0`、Mooncake `prefill=250k tok/s` / Bailian `prefill=100k tok/s`，并在 summary 中输出 `wait_p50/p90` 与 `recomp_p50/p90` 拆解。
 
 ---
 
@@ -102,14 +108,22 @@
 | `M2 Mooncake` | `26.09%` (WCL 0.88%) | `26.10%` (0.85%) | **`26.19%`** (0.63%) | `26.14%` (0.74%) | 整链丢失降 28% |
 | `M2 Bailian` | `33.84%` (WCL 9.30%) | `34.77%` (7.92%) | `34.83%` (7.90%) | **`34.98%`** (8.01%) | **`+1.14pp`，反超 `LRU`，仍差 `S3-FIFO` 4.04pp** |
 
+### 4. `S3-heter` 重构与深度加权代价模型实测进展（`016daf3` → `da89c96`）
+- **旧线性配置（`016daf3`）**：
+  - Mooncake：`26.38%`（WCL `0.62%`，反超 `LFU 26.25%`，追平 `S3-FIFO 26.40%`）；
+  - Bailian：`35.64%`（WCL `8.44%`，相对旧 `heter_cache` `+1.80pp`）；Ghost 窗口消融（`ghost_ratio = 1.0 / 2.0 / 4.0`，结果见 [ghost_sweep_summary.json](file:///home/rain/MySglang/Heter-Bench/M2/result/s3_heter_eval/ghost_sweep_summary.json)）证实 `1.0×` 最优，增大窗口会放进冷 $f=2$ 回头客导致 Bailian Hit% 单调下降（`35.64% → 35.19% → 34.38%`）。
+- **深度加权代价模型 + 提带宽（`da89c96`：`L_cross=16384`、`decode=160`、Mooncake `250k`）**：
+  - Mooncake 三臂对比：**`heter_cache`**（Hit `28.30%`，TTFT P50=`796.6ms` / **P90=`3142.3ms`** / **P99=`6961.0ms`**，Goodput@1s=`60.16%` / **@2s=`79.70%`**）在全部 TTFT 分位数与 5 档 Goodput 上全面反超 `s3_fifo`（Hit `28.60%`，P90=`3266.7ms`，@2s=`78.39%`）与 `lru`（Hit `26.24%`，P90=`3384.5ms`，@2s=`76.87%`）。
+  - Mooncake + Bailian 全量 8 臂正在远程 `/root/autodl-tmp/s3_heter_eval/quad_m2_d160/` 跑测。
+
 ---
 
 ## 五、 下一步衔接任务清单（供新会话直接开干）
 
-1. **接入高异质性新工业 Trace**：
-   - 待下游 Agent 按 [load_data.md](file:///home/rain/MySglang/Heter-Bench/M2/load_data.md) 拉完 9 个原始文件后，立刻用 `analyze_freq_signal.py` 对 **`qwen_coder + qwen_thinking + traceA`** 以及 **`Harvard Madsys (freeinference + chutes)`** 做异质性画像，构建真正具有多时间尺度异质性的工业 M2 基准。
-2. **算法侧关键缺口（攻克频率主导负载最后 `4pp`）**：
-   - 在 `W1-NEW-OPT` 上为 Stage 0 增加一个极轻量的 **Ghost Queue（幽灵指纹环表）**：记录近期被 Stage 0 排空节点的哈希，二次到达时直接豁免进入 Stage 1（纯二元准入记忆，不用于 Stage 1 频次排序），有望在保持异构多轮压倒性优势的同时在 `Bailian` 上追平/反超 `S3-FIFO`。
-3. **补齐收尾项与后续论文实验**：
-   - 补跑 `tail-stress` 消融（传入 `SIM_REPO=/root/MySglang`）与 `bailian/opt`；
+1. **汇总 `da89c96` 深度加权模型下的 M2 全量 8 臂结果**：
+   - 待远程 `/root/autodl-tmp/s3_heter_eval/quad_m2_d160_report/` 跑完后，回传 `m2_summary.json` / `m2_buckets.json` / `REPORT.md`，更新 M2 8 臂分析报告。
+2. **受控基准全量回归**：
+   - 在 `S3-heter`（`da89c96`）上补跑 `FrequenceExp-A2/B`、`exp3/chat`、`tail-stress`（传入 `SIM_REPO=/root/MySglang`），核对 [DESIGN_PLAN.md](file:///home/rain/MySglang/Heter-Bench/DESIGN_PLAN.md) 全部验收门槛。
+3. **接入高异质性新工业 Trace 与后续论文实验**：
+   - 对 `qwen_coder + qwen_thinking + traceA`、`Harvard Madsys (freeinference + chutes)`、`lmcache-agentic-traces` 做异质性画像并跑 M2 扩展对比；
    - 按 [Experiments_Plan.md](file:///home/rain/MySglang/Heter-Bench/Experiments_Plan.md) 推进 M4（容量/QPS 扫描）与 I1–I3 可解释性绘图数据导出。
