@@ -1,23 +1,25 @@
 #!/bin/bash
-# HeterCache vs LRU 配对测量：本地编排，远端（双 4090）执行。
-# 用法（cell 参数原样透传给 remote_eval.py）：
-#   ./.auto/measure.sh --mode smoke                       # 链路冒烟（无指标结论）
-#   ./.auto/measure.sh --cells fast_mid                   # 见 remote_eval.py CELLS 注册表
-# 凭据：source ~/.heter_remote_env（仓库外，不提交）。
+# S3-tune cell 测量入口（run_experiment 唯一入口）。
+# 用法: bash .auto/measure.sh <TAG> [CONFIG_JSON]
+#   bash .auto/measure.sh base
+#   bash .auto/measure.sh hazard1 '{"regret_gate":{"hazard_kappa":1.0}}'
+# 在实验机（/root/MySglang，分支 S3-tune）上执行；结果落
+# /root/autodl-tmp/s3_tune/<TAG>/，METRIC 行供 run_experiment 解析。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ -f "$HOME/.heter_remote_env" ] || { echo "缺少 ~/.heter_remote_env（HET_HOST/HET_PORT/HET_USER/HET_PW）" >&2; exit 2; }
+PY=python3
+command -v "$PY" >/dev/null 2>&1 || PY=/root/miniconda3/bin/python3
 
-# 1) 语法快检（<1s，出错立即失败）
-python3 -m py_compile \
-  python/sglang/srt/mem_cache/evict_policy.py \
+# 语法快检（<1s，出错立即失败）
+"$PY" -m py_compile \
   python/sglang/srt/mem_cache/heter_cache/override.py \
   python/sglang/srt/mem_cache/heter_cache/utils.py \
+  python/sglang/srt/mem_cache/heter_cache/ghost.py \
   python/sglang/srt/mem_cache/heter_cache/selector.py \
   python/sglang/srt/mem_cache/heter_cache/radix_cache.py \
-  .auto/remote_eval.py
+  /root/autodl-tmp/s3_tune/run_cell.py
 
-# 2) 远端配对测量
-set -a; source "$HOME/.heter_remote_env"; set +a
-exec python3 .auto/remote_eval.py "$@"
+TAG="${1:?usage: measure.sh <TAG> [CONFIG_JSON]}"
+CONFIG="${2:-}"
+exec "$PY" /root/autodl-tmp/s3_tune/run_cell.py --tag "$TAG" --config "$CONFIG"
