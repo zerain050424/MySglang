@@ -40,6 +40,7 @@ def run_scenario(
     page: int,
     seed: int,
     skip_missing: bool,
+    policy_config: dict | None = None,
 ) -> dict | None:
     tasks_yaml = data_dir / scenario / "tasks.yaml"
     if not tasks_yaml.is_file():
@@ -68,6 +69,7 @@ def run_scenario(
             res = _run_once(
                 sessions, specs, cap=cap, page=page, seed=seed,
                 svc=svc, eviction_policy=arm,
+                policy_config=policy_config if arm == "heter_cache" else None,
             )
         elif arm == "opt":
             if lru_res is None:
@@ -114,6 +116,11 @@ def main() -> int:
     p.add_argument("--page", type=int, default=8)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--skip-missing", action="store_true")
+    p.add_argument(
+        "--policy-config",
+        default="",
+        help='JSON policy_config passed to the heter_cache arm (e.g. {"regret_gate":{...}})',
+    )
     args = p.parse_args()
 
     scenarios = [s.strip() for s in args.scenarios.split(",") if s.strip()]
@@ -137,6 +144,7 @@ def main() -> int:
             records_dir=records_dir,
             cap=args.cap,
             page=args.page,
+            policy_config=json.loads(args.policy_config) if args.policy_config else None,
             seed=args.seed,
             skip_missing=args.skip_missing,
         )
