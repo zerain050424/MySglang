@@ -8,8 +8,7 @@ PY=${PY:-python3}
 command -v "$PY" >/dev/null 2>&1 || PY=/root/miniconda3/bin/python3
 PYTHONPATH=$PWD/python $PY test/manual/test_heter_ghost_v2.py 2>&1 | tail -1
 PYTHONPATH=$PWD/python $PY test/manual/test_evict_loop.py 2>&1 | tail -1
-PYTHONPATH=$PWD/python $PY -m pytest -q \
-  test/manual/test_regret_gate.py test/manual/test_share_one_shot.py \
-  2>&1 | tail -1
+PYTHONPATH=$PWD/python $PY test/manual/test_regret_gate.py 2>&1 | tail -1
+PYTHONPATH=$PWD/python $PY test/manual/test_share_one_shot.py 2>&1 | tail -1
 PYTHONPATH=$PWD/python $PY test/manual/test_reuse_count.py 2>&1 | tail -1
 PYTHONPATH=$PWD $PY -m sim 2>&1 | tail -1
