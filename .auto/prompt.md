@@ -25,9 +25,7 @@ reuse_self/cross、share 账本、regret R_q、ghost 溯源），在
 - 主指标 `mean_hit_pct` = 两数据集 overall token hit rate 的算术平均
   （方向：越高越好）。次指标：各数据集 hit、whole_chain_loss、TTFT p90（含 `wait_p90` / `recomp_p90` 拆解）、
   goodput@1000ms、followup_zero_hit。
-- 护栏（防过拟合）：任何在主指标上胜出的候选，必须加跑
-  FrequenceExp-A2 / FrequenceExp-B（与 M2 不同族的负载）；护栏退化 >0.5pp
-  即弃用，即使主指标更好。最终候选还要跑 exp3/chat 确认无退化。
+- 护栏（防过拟合）：除 `mean_hit_pct` 外，任一数据集上的 `TTFT P90` 与 `WCL` 均不得显著劣化，且单数据集 Hit% 不落后 `s3_fifo` 超过 `0.1pp`。
 - 经典臂参照值（同配置 `da89c96` 实测，见 `Heter-Bench/M2/result/quad_m2_d160/REPORT.md`，
   冻结引用不重跑）：
   - `mooncake`：`s3_fifo 28.60%` / `lfu 26.91%` / `slru 26.59%` / `lru 26.24%`（`heter_cache` 默认基线 `28.30%` / `run10_quad` **`28.88%`**，TTFT P90=`3067.2ms`）；OPT 上界 **`41.78%`**；

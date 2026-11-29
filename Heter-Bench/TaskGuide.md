@@ -70,7 +70,7 @@
   - [node_share.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/node_share.py)：跨会话共享账本（`share_sessions` 按会话去重计数）。
   - [radix_cache.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/radix_cache.py)：`HeterCacheRadixCache` 执行层。
   - [bench_bridge.py](file:///home/rain/MySglang/python/sglang/srt/mem_cache/heter_cache/bench_bridge.py)：观测接缝（对接 `Heter-Bench/profile/`）。
-- **核心设计文档**：[Design.md](file:///home/rain/MySglang/Heter-Bench/Design.md)、[DESIGN_PLAN.md](file:///home/rain/MySglang/Heter-Bench/DESIGN_PLAN.md)、[Experiments_Plan.md](file:///home/rain/MySglang/Heter-Bench/Experiments_Plan.md)。
+- **核心设计文档**：[Design.md](file:///home/rain/MySglang/Heter-Bench/Design.md)、[Experiments_Plan.md](file:///home/rain/MySglang/Heter-Bench/Experiments_Plan.md)。
 
 ### 2. 离线前缀缓存仿真器与评测脚本（`sim/` & `Heter-Bench/M2/`）
 - [sim/workload/service.py](file:///home/rain/MySglang/sim/workload/service.py)：`ServiceModel`（含 `attn_cross_tokens`、`prefill_tokens_cost`、`prefill_batch`）。
@@ -114,11 +114,11 @@
 
 ---
 
-## 五、 数据集全景与策略无关信号分析
+## 五、 数据集全景与预处理工具
 
-### 1. 策略无关微观信号剖析（保留作为论文动机）
-- [freq_signal_analysis.md](file:///home/rain/MySglang/Heter-Bench/FrequenceExp/result/freq_signal_analysis.md)：三大负载均存在显著 $f=1 \to f\ge 2$ 准入阶跃，但慢多轮对话轨呈生命周期悖论（未来重用率随 $f$ 单调下跌）。
-- [m2_data_profile.md](file:///home/rain/MySglang/Heter-Bench/m2_data_profile.md) 与 `Heter-Bench/M2/figs/`（`fig1_session_length`、`fig2_reuse_by_freq`）。
+### 1. 工业生产 Trace 画像与预处理工具
+- 统计画像：[m2_data_profile.md](file:///home/rain/MySglang/Heter-Bench/m2_data_profile.md) 与 `Heter-Bench/M2/figs/`（`fig1_session_length`、`fig2_reuse_by_freq`）。
+- 预处理工具（已迁移至 `Heter-Bench/M2/tools/`）：[build_m2_traces.py](file:///home/rain/MySglang/Heter-Bench/M2/tools/build_m2_traces.py)、[download_m2_traces.sh](file:///home/rain/MySglang/Heter-Bench/M2/tools/download_m2_traces.sh)。
 
 ### 2. 已落盘工业生产 Trace（远程 `/root/autodl-tmp/TaskData/m2_traces/`，软链 `Heter-Bench/TaskData/m2`）
 
@@ -127,9 +127,8 @@
 | **Mooncake FAST'25** | `processed/mooncake_mix.jsonl` | 35,639 reqs / 3,537s / 10.1 req/s | `48.86%` / `21.09M` tokens (`blk=512`) |
 | **Qwen-Bailian (`A+B`)** | `processed/bailian_ab_mix.jsonl` | 215,858 reqs / 7,200s / 30.0 req/s | `55.43%` / `7.60M` tokens (`blk=16`) |
 
-### 3. 扩展工业 Trace 与受控基准
-- 扩展工业 Trace 指南：[load_data.md](file:///home/rain/MySglang/Heter-Bench/M2/load_data.md)、[Harvard-Madsys-2026.md](file:///home/rain/MySglang/Heter-Bench/M2/Harvard-Madsys-2026.md)、[Qwen-Coder.md](file:///home/rain/MySglang/Heter-Bench/M2/Qwen-Coder.md)。
-- 受控基准脚本（均在远程 `/root/MySglang/Heter-Bench/`）：`exp3` 四格、`drift3` 相位漂移、`tail-stress`、`FrequenceExp`（`A1/A2/B`）。
+### 3. 扩展高异质性工业 Trace 指南
+- [load_data.md](file:///home/rain/MySglang/Heter-Bench/M2/load_data.md)、[Harvard-Madsys-2026.md](file:///home/rain/MySglang/Heter-Bench/M2/Harvard-Madsys-2026.md)、[Qwen-Coder.md](file:///home/rain/MySglang/Heter-Bench/M2/Qwen-Coder.md)。
 
 ---
 
@@ -137,8 +136,7 @@
 
 1. **深度代价感知定价（进一步压低 TTFT P90）**：
    - 将位置深度重算因子 $1 + \frac{\text{depth}}{L_{\text{cross}}}$ 显式引入 Stage 1 `chain_leaf_key` 与 `RegretGate`（按重算耗时而非裸 token 数计后悔与保护权重），在 `run10_quad` 基础上进一步拉大 `TTFT P90` 优势。
-2. **新口径下补齐受控基准全量回归**：
-   - 在当前统一深度加权口径下重跑 `FrequenceExp-A2/B`、`exp3/chat`、`tail-stress` 并落盘新基线报告。
-3. **扩展高异质性工业 Trace 与论文实验收尾**：
-   - 在 `qwen_coder + qwen_thinking`、`Harvard Madsys (freeinference + chutes)`、`lmcache-agentic-traces` 上按同口径跑 8 臂对比；
+2. **扩展高异质性工业 Trace 8 臂对比**：
+   - 在 `qwen_coder + qwen_thinking`、`Harvard Madsys (freeinference + chutes)`、`lmcache-agentic-traces` 上按同口径跑 8 臂对比。
+3. **论文收尾实验**：
    - 按 [Experiments_Plan.md](file:///home/rain/MySglang/Heter-Bench/Experiments_Plan.md) 推进 M4（容量/QPS 扫描）与 I1–I3 可解释性绘图。
