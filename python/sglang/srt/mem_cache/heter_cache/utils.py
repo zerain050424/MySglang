@@ -200,6 +200,9 @@ class ShareParams:
     session_ttl_min_gaps: int = 3
     # Ghost Queue 容量 = ghost_ratio × 缓存 token 容量。
     ghost_ratio: float = 1.0
+    # 跨会话 Ghost 命中是否回填共享证据（两次 share_on_hit 使 share_of>=2）。
+    # False 时弱证据晋升只改标签与 reuse_cross，不给共享锚保护。
+    ghost_promo_backfill: bool = True
 
     def __post_init__(self):
         if self.share_min < 2:
@@ -301,6 +304,10 @@ class RegretGateParams:
     # private 锚深 floor 按会话最近 prompt 长度 L 封顶（锚不超整链）：
     # 打开后长会话链的锚深与链长对齐，防止长链因浅锚被定价淘汰造成整链重算。
     cap_floor_by_session_L: bool = False
+    # 会话回访风险罚项放大：φ = 1 + hazard_kappa · P̂(还会回来)，仅 private 队列。
+    # P̂ 用会话自身 gaps 的经验生存函数（elapsed 超过历史最大轮间隔 → 0）。
+    # 单向放大（φ >= 1），κ=0 时完全关闭。
+    hazard_kappa: float = 0.0
 
     def __post_init__(self):
         if self.window_s <= 0:
@@ -348,6 +355,10 @@ class RegretGateParams:
         if self.struct_share_scale_max < 1.0:
             raise ValueError(
                 f"regret_gate.struct_share_scale_max must be >= 1.0, got {self.struct_share_scale_max}"
+            )
+        if self.hazard_kappa < 0.0:
+            raise ValueError(
+                f"regret_gate.hazard_kappa must be >= 0.0, got {self.hazard_kappa}"
             )
         merged_floors = {"struct": 0, "private": 8192}
         if self.floor_by_queue:

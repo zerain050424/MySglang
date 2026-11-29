@@ -1167,10 +1167,17 @@ class RadixCache(BasePrefixCache):
                             now=access_time,
                         )
                     else:
-                        # 跨会话 Ghost 命中（含属主不明）：升 QSTRUCT 并回填共享证据。
+                        # 跨会话 Ghost 命中（含属主不明）：升 QSTRUCT；
+                        # 共享证据回填可经 share.ghost_promo_backfill 关闭
+                        # （弱晋升：只给标签与 reuse_cross，不给共享锚保护）。
                         target.queue_tag = HeterCacheNodeTag.QSTRUCT
                         target.reuse_cross += 1
-                        if self.share_on_hit is not None:
+                        if (
+                            self.share_on_hit is not None
+                            and getattr(
+                                self._heter.share, "ghost_promo_backfill", True
+                            )
+                        ):
                             self.share_on_hit(target, ghost_sid)
                             self.share_on_hit(target, session_id)
             self.evictable_size_ += len(key)

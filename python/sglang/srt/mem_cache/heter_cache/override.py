@@ -218,6 +218,30 @@ class PricedFallback:
         elapsed = max(0.0, now - raw_lat)
         return now - (tau_ref / tau_n) * elapsed
 
+    def _hazard_scale(self, node, queue: str) -> float:
+        """会话回访风险的罚项放大：φ = 1 + κ·P̂(还会回来)，仅 private 队列。
+
+        P̂ 取会话自身 gaps 的经验生存函数：elapsed = now - last_active，
+        S(el) = #{g >= el} / |gaps|。会话刚活跃（el 小于最小间隔）→ 满放大；
+        超过历史最大轮间隔 → φ 回到 1（无额外保护）。无 gaps 样本或
+        hazard_kappa=0 时恒 1（基线行为）。
+        """
+        kappa = float(getattr(self.params, "hazard_kappa", 0.0) or 0.0)
+        if kappa <= 0.0 or self._registry is None or queue != "private":
+            return 1.0
+        sid = getattr(node, "session_id", None)
+        if not sid:
+            return 1.0
+        st = self._registry.get(sid)
+        if st is None:
+            return 1.0
+        gaps = getattr(st, "gaps", None) or []
+        if not gaps:
+            return 1.0
+        el = self._now() - float(getattr(st, "last_active", 0.0))
+        surv = sum(1 for g in gaps if g >= el) / len(gaps)
+        return 1.0 + kappa * surv
+
     def pick(self, leaves, registry=None) -> Optional["TreeNode"]:
         """全树叶子按时间尺度近期性 + 尾延迟后悔放大链形定价取最便宜；空池弃权。"""
         if registry is not None:
@@ -245,7 +269,7 @@ class PricedFallback:
                 registry=self._registry,
                 min_gaps=self.params.min_gaps,
                 expired_of=self._expired_of,
-                weight_scale=scale,
+                weight_scale=scale * self._hazard_scale(node, q),
                 queue=q,
                 share_of=self._share_of,
                 share_min=self._share_min,

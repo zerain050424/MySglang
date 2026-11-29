@@ -468,6 +468,7 @@ def main():
     test_ghost_fifo_bound()
     test_regressions()
     test_unbounded_ghost_and_cap_floor()
+    test_hazard_and_weakpromo()
     if FAILS:
         print(f"\n{len(FAILS)} FAILED")
         return 1
@@ -525,6 +526,73 @@ def test_unbounded_ghost_and_cap_floor():
     diff = k_uncap[0] - k_cap[0]
     check(abs(diff - expect) < 1e-9,
           f"锚深按 L 封顶后罚项差={diff:.2f}（期望 {expect:.2f}）")
+
+
+
+
+# ---------------------------------------------------------------------------
+# 9. hazard 罚项放大 与 weak ghost promotion
+# ---------------------------------------------------------------------------
+def test_hazard_and_weakpromo():
+    print("[9] hazard_kappa 罚项放大 与 ghost_promo_backfill 弱晋升")
+    from sglang.srt.mem_cache.heter_cache.override import chain_leaf_key
+
+    # 9a. hazard：gaps=[50]，el=10 → S=1 → φ=1+κ；el=60（超最大间隔）→ φ=1
+    clock = {"t": 1000.0}
+    _, st_on = _make_cache(
+        clock, share_config={}, 
+    )
+    # 用带 hazard 的策略重建（_make_cache 不传 regret_gate，这里手造）
+    hu.SessionRegistry.reset_global()
+    st_hz = ep.HeterCacheStrategy(
+        share={}, regret_gate={"hazard_kappa": 2.0}, now=lambda: clock["t"]
+    )
+    st_hz.use_clock(lambda: clock["t"])
+    fb = st_hz.priced_fallback
+    reg = st_hz.session_registry
+    reg.promote_private("sh", gap_s=50.0, now=990.0)
+    node = rc.TreeNode()
+    node.session_id = "sh"
+    check(abs(fb._hazard_scale(node, "private") - 3.0) < 1e-9,
+          "el=10 < min gap → 满放大 φ=3")
+    clock["t"] = 1060.0
+    check(abs(fb._hazard_scale(node, "private") - 1.0) < 1e-9,
+          "el=70 > max gap → 回落 φ=1")
+    check(abs(fb._hazard_scale(node, "struct") - 1.0) < 1e-9,
+          "struct 队列不参与 hazard")
+    # κ=0（默认）恒 1
+    fb0 = st_on.priced_fallback
+    check(abs(fb0._hazard_scale(node, "private") - 1.0) < 1e-9,
+          "hazard_kappa=0 恒 φ=1（基线行为不变）")
+
+    # 9b. weakpromo：backfill 关闭时跨会话 Ghost 命中不回填 share_of
+    clock["t"] = 2000.0
+    cache_wp, st_wp = _make_cache(
+        clock, share_config={"ghost_promo_backfill": False}
+    )
+    _insert(cache_wp, list(range(64)), "s1")
+    victim = _find_leaf(cache_wp, list(range(64)))
+    st_wp.record_evict(victim)
+    cache_wp._delete_leaf(victim)
+    clock["t"] = 2100.0
+    _insert(cache_wp, list(range(192)), "s2")
+    prefix = _find_leaf(cache_wp, list(range(64)))
+    check(prefix.queue_tag is hu.HeterCacheNodeTag.QSTRUCT and prefix.reuse_cross == 1,
+          "弱晋升仍升 QSTRUCT + reuse_cross=1")
+    check(st_wp.node_share.share_of(prefix) == 0,
+          "backfill=False 时 share_of 不回填")
+    # 对照：默认 backfill=True 回填 share>=2
+    clock["t"] = 3000.0
+    cache_bf, st_bf = _make_cache(clock)
+    _insert(cache_bf, list(range(64)), "s1")
+    victim2 = _find_leaf(cache_bf, list(range(64)))
+    st_bf.record_evict(victim2)
+    cache_bf._delete_leaf(victim2)
+    clock["t"] = 3100.0
+    _insert(cache_bf, list(range(192)), "s2")
+    prefix2 = _find_leaf(cache_bf, list(range(64)))
+    check(st_bf.node_share.share_of(prefix2) >= 2,
+          "backfill=True（默认）share_of>=2")
 
 
 if __name__ == "__main__":
