@@ -594,6 +594,23 @@ def test_hazard_and_weakpromo():
     clock["t"] = 1060.0
     check(abs(fbf._hazard_scale(nodef, "private") - 0.5) < 1e-9,
           "release+floor: el=70 > max gap → φ=floor=0.5")
+    # trust 模式：floor 随样本量从 1 线性过渡到 floor（gaps=1 → floor≈0.9375）
+    hu.SessionRegistry.reset_global()
+    st_t = ep.HeterCacheStrategy(
+        share={}, regret_gate={"hazard_release": True, "hazard_release_floor": 0.5,
+                               "hazard_release_trust": True},
+        now=lambda: clock["t"],
+    )
+    st_t.use_clock(lambda: clock["t"])
+    fbt = st_t.priced_fallback
+    reg4 = st_t.session_registry
+    reg4.promote_private("st", gap_s=50.0, now=990.0)  # 1 个样本
+    nodet = rc.TreeNode()
+    nodet.session_id = "st"
+    clock["t"] = 1060.0
+    expect = 1.0 - (1.0 - 0.5) * (1.0 / 8.0)
+    check(abs(fbt._hazard_scale(nodet, "private") - expect) < 1e-9,
+          f"release+trust: 单样本 floor 抬升到 {expect:.4f}")
     check(abs(fb._hazard_scale(node, "struct") - 1.0) < 1e-9,
           "struct 队列不参与 hazard")
     # κ=0（默认）恒 1

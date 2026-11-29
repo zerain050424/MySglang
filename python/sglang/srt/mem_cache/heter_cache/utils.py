@@ -313,6 +313,9 @@ class RegretGateParams:
     # 过期更早放走死链。仅 private 队列。
     hazard_release: bool = False
     hazard_release_floor: float = 0.0
+    # 置信缩放：floor 随 gaps 样本量从 1 线性过渡到 hazard_release_floor
+    # （样本不足时不轻信生存估计，保留更多保护）。默认关 = 固定 floor。
+    hazard_release_trust: bool = False
 
     def __post_init__(self):
         if self.window_s <= 0:

@@ -242,6 +242,12 @@ class PricedFallback:
         surv = sum(1 for g in gaps if g >= el) / len(gaps)
         if release:
             floor = float(getattr(self.params, "hazard_release_floor", 0.0) or 0.0)
+            if bool(getattr(self.params, "hazard_release_trust", False)):
+                # 置信缩放：gaps 样本不足时 floor 抬向 1（不轻信释放），
+                # 样本接近 GAP_WINDOW 时过渡到配置的 floor。
+                window = float(getattr(self._registry, "GAP_WINDOW", 8) or 8)
+                conf = min(1.0, len(gaps) / max(1.0, window))
+                floor = 1.0 - (1.0 - floor) * conf
             return max(floor, surv)
         return 1.0 + kappa * surv
 
