@@ -568,6 +568,7 @@ def test_hazard_and_weakpromo():
     fbr = st_rel.priced_fallback
     reg2 = st_rel.session_registry
     reg2.promote_private("sr", gap_s=50.0, now=990.0)
+    reg2.promote_private("sr", gap_s=20.0, now=995.0)  # gaps=[50,20]，last_active=995
     noder = rc.TreeNode()
     noder.session_id = "sr"
     check(abs(fbr._hazard_scale(noder, "private") - 1.0) < 1e-9,
