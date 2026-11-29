@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from array import array
 from dataclasses import replace
 from typing import List, Optional, Tuple
 
@@ -57,28 +58,58 @@ class ActiveReq:
         return self.matched.out_len
 
 
+LPM_MAX_WAITING_QUEUE = 128
+
+
+def _peek_prefix_len(cache, sym, prompt) -> int:
+    """只读计算 prompt 在 RadixCache 中的最长匹配前缀长度（无任何副作用）。
+
+    不裂节点、不改 hit_count / reuse_count / last_access_time，不触发
+    promote_private / S3FIFO / RegretGate / telemetry，不消耗 rid 或写 _dispatched。
+    """
+    if getattr(cache, "disable", False) or not prompt:
+        return 0
+    page_size = int(getattr(cache, "page_size", 1))
+    key = sym["RadixKey"](array("q", prompt)).page_aligned(page_size)
+    if len(key) == 0:
+        return 0
+    node = cache.root_node
+    matched = 0
+    child_key = key.child_key(page_size)
+    while len(key) > 0 and child_key in node.children:
+        child = node.children[child_key]
+        prefix_len = child.key.match(key, page_size=page_size)
+        matched += prefix_len
+        if prefix_len < len(child.key):
+            break
+        key = key[prefix_len:]
+        node = child
+        if len(key):
+            child_key = key.child_key(page_size)
+    return matched
+
+
 def order_waiting(
     waiting: List[QueuedTurn], now: float, schedule_policy: str, lifecycle
 ) -> List[QueuedTurn]:
-    """按调度策略排列等待队列。"""
-    if schedule_policy == "fcfs":
+    """按调度策略排列等待队列。
+
+    LPM 模式对齐真实 SGLang（``schedule_policy.py:_determine_active_policy``）：
+    1. 等待队列长度 > 128 时自动退回 FCFS；
+    2. 排序仅通过纯只读 ``_peek_prefix_len`` 查询前缀匹配长度，对树结构、复用计数、
+       会话账本、后悔门与 ``_dispatched`` 零副作用；相同命中长度保持 FCFS 到达序。
+    """
+    if schedule_policy == "fcfs" or len(waiting) <= 1:
+        return list(waiting)
+    if len(waiting) > LPM_MAX_WAITING_QUEUE:
         return list(waiting)
 
-    # 已知问题①：lpm 排序会对每条等待请求提前执行一次带副作用的 lifecycle.match()
-    # （消耗 rid 序号、递增 reuse_count 与写入 _dispatched），暂原样保留以维持既有口径。
-    pairs: List[Tuple[QueuedTurn, Matched]] = []
-    for queued in waiting:
-        matched = lifecycle.match(
-            replace(queued.turn, t=now),
-            queued.session_id,
-            rid=None,
-            task_name=queued.task_name,
-            turn_idx=queued.idx - 1,
-            arrival_t=queued.due,
-        )
-        pairs.append((queued, matched))
-    pairs.sort(key=lambda pair: -pair[1].hit)
-    return [queued for queued, _matched in pairs]
+    cache = lifecycle.cache
+    sym = lifecycle.sym
+    return sorted(
+        waiting,
+        key=lambda queued: -_peek_prefix_len(cache, sym, queued.turn.prompt),
+    )
 
 
 def _charge_chunked_head(
