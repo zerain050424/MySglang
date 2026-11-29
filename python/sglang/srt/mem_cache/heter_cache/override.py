@@ -240,7 +240,10 @@ class PricedFallback:
             return 1.0
         el = self._now() - float(getattr(st, "last_active", 0.0))
         surv = sum(1 for g in gaps if g >= el) / len(gaps)
-        return surv if release else 1.0 + kappa * surv
+        if release:
+            floor = float(getattr(self.params, "hazard_release_floor", 0.0) or 0.0)
+            return max(floor, surv)
+        return 1.0 + kappa * surv
 
     def pick(self, leaves, registry=None) -> Optional["TreeNode"]:
         """全树叶子按时间尺度近期性 + 尾延迟后悔放大链形定价取最便宜；空池弃权。"""

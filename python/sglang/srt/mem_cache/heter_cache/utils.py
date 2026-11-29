@@ -308,9 +308,11 @@ class RegretGateParams:
     # P̂ 用会话自身 gaps 的经验生存函数（elapsed 超过历史最大轮间隔 → 0）。
     # 单向放大（φ >= 1），κ=0 时完全关闭。
     hazard_kappa: float = 0.0
-    # 分级释放：φ = S(el) 直接乘进罚项（0..1），会话超过其历史轮间隔分布后
-    # 保护平滑衰减；比硬性 session_life 过期更早放走死链。仅 private 队列。
+    # 分级释放：φ = max(hazard_release_floor, S(el)) 直接乘进罚项，会话超过其
+    # 历史轮间隔分布后保护平滑衰减到 floor（0=全释放）；比硬性 session_life
+    # 过期更早放走死链。仅 private 队列。
     hazard_release: bool = False
+    hazard_release_floor: float = 0.0
 
     def __post_init__(self):
         if self.window_s <= 0:
@@ -362,6 +364,11 @@ class RegretGateParams:
         if self.hazard_kappa < 0.0:
             raise ValueError(
                 f"regret_gate.hazard_kappa must be >= 0.0, got {self.hazard_kappa}"
+            )
+        if not (0.0 <= self.hazard_release_floor <= 1.0):
+            raise ValueError(
+                f"regret_gate.hazard_release_floor must be in [0.0, 1.0], "
+                f"got {self.hazard_release_floor}"
             )
         merged_floors = {"struct": 0, "private": 8192}
         if self.floor_by_queue:
