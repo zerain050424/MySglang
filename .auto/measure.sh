@@ -33,6 +33,6 @@ cd /root/MySglang
 git log --oneline -1
 /root/miniconda3/bin/python3 -m py_compile /root/autodl-tmp/s3_tune/run_cell.py
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \
-PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 S3_ARMS="${S3_ARMS:-heter_cache}" \
+PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 S3_ARMS="${S3_ARMS:-heter_cache}" S3_SCHED="${S3_SCHED:-fcfs}" \
 /root/miniconda3/bin/python3 /root/autodl-tmp/s3_tune/run_cell.py --tag '$TAG' --config-b64 '$B64'
 "
