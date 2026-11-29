@@ -1,15 +1,22 @@
-# Ideas backlog（S3-heter Stage 1 autoresearch）
+# Ideas backlog（S3-heter Stage 1 autoresearch，2026-11-29 会话终态）
 
-- [ ] hazard 罚项放大（主候选）：φ = 1 + κ·S(el)，S 为会话自身 gaps 的经验生存函数，
-  仅 private 队列；会话刚活跃 → 满保护，超过历史最大轮间隔 → 无放大。
-  config: regret_gate.hazard_kappa（默认 0 = 关）。
-- [ ] weakpromo：跨会话 Ghost 命中不再回填 share（去掉两次 share_on_hit），
-  降低弱证据晋升的锚保护强度。config: share.ghost_promo_backfill（默认 True = 关）。
-- [ ] cap_floor_by_session_L 单变量消融（上一轮与 ghost=inf 混杂，未单独测过）。
-- [ ] 晋升带衰减锚：ghost 晋升节点打 provenance 标，首次真实命中前锚深减半
-  （机制改动较大，等 hazard/weakpromo 结论后再议）。
-- [ ] Stage 0 带内按会话 hazard 排序（one_shot_key 改动）——当前设计决策锁定
-  为 last_access 升序，动它需要用户明确批准，先不碰。
-- [ ] 已证伪（勿重试）：ghost_ratio 2/4/inf 在 bailian 单调变差
-  （35.64 → 35.19 → 34.38 → 33.72），ghost=inf+capfloor 组合两数据集全面负收益；
-  机制诊断：无界记忆 → 弱证据晋升洪流 → 挤掉 <10s 热内容。
+## 已验证结论（cell 级对拍，确定性复现）
+- ✅ 采纳候选（config 门控，默认关）：
+  `{"regret_gate":{"cap_floor_by_session_L":true,"hazard_release":true,"hazard_release_floor":0.5}}`
+  mean_hit 31.01→35.32（+4.31pp）；mooncake 26.38→29.23（超 s3_fifo +2.83pp，
+  距 OPT 4.04pp）；bailian 35.64→41.40（超 s3_fifo +2.38pp）；bl_p90 217s→37.7ms；
+  wcl 8.44→1.72；mc_p90 7216→862ms。
+- 机制：两个「释放过度保护」旋钮把 Stage 1 的死保护换成活容量
+  （regret r_private 0.94→0.31、followup 零命中 −80%、turn8+ 命中 +24~32pp）。
+- ⚠️ 结构性代价：FrequenceExp-B −0.90pp（68.86→67.96，仍超 s3_fifo +7.46pp）；
+  A2/exp3/chat 无退化。floor 0.5/0.8 均无法救回 B——B 的多轮配角会话
+  依赖满额锚保护，与 M2 死链释放是一对真实冲突，非旋钮可调。
+- ❌ 已证伪：hazard_kappa 放大（−0.07pp）；weakpromo（−0.03pp）；
+  ghost_ratio 2/4/inf（bailian 单调变差）；ghost=inf+capfl 组合（全面负）。
+
+## 未做的方向（按预期收益排序）
+- [ ] Stage 0 带内按会话 hazard 排序（one_shot_key）——设计决策锁定，
+  需用户明确批准后才可试；bailian >300s 桶可能受益。
+- [ ] mooncake gap 10-60s 桶回退（41.17→38.89）的成因分析：
+  8 样本 gap 窗口的生存估计对慢化会话偏乐观，可试「gap 窗口自适应 floor」。
+- [ ] bailian OPT 臂补跑（历史轮因实例重启未落盘），补齐上界参照。
