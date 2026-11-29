@@ -47,7 +47,7 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "page_size": 512,
         "prefill_tokens_per_s": 250_000.0,
         "attn_cross_tokens": 16_384.0,
-        "decode_tokens_per_s": 40.0,
+        "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
     "bailian": {
@@ -56,7 +56,7 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "page_size": 16,
         "prefill_tokens_per_s": 100_000.0,
         "attn_cross_tokens": 16_384.0,
-        "decode_tokens_per_s": 40.0,
+        "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
 }
