@@ -1,13 +1,10 @@
-
 from __future__ import annotations
 
-import math
-from typing import TYPE_CHECKING, Dict, Optional, Tuple
 import time
+from typing import TYPE_CHECKING, Optional, Tuple
+
 from sglang.srt.mem_cache.heter_cache.utils import (
     HeterCacheNodeTag,
-    VALUE_QUEUES,
-    median,
     node_num_tokens,
 )
 
@@ -22,119 +19,41 @@ def _node_len(node) -> int:
     return node_num_tokens(node)
 
 
-def _chain_walk(node, share_of=None, share_min: int = 2) -> Tuple[list, int, int, int, int, set]:
-    """自叶向根遍历链条，返回 (nodes, remain, full, reread_depth, shared_depth, session_ids)。
+def _chain_tokens(node) -> Tuple[int, int]:
+    """返回 (remain, leaf_len)：remain = root→parent 链上 token 数（D_n），
+    leaf_len = 叶自身长度（L_n）。
 
-    remain: 淘汰该叶子后链上仍连续缓存的前缀 token 数（root->parent）。
-    reread_depth: 链上最深重读节点的 root->node 深度（0 表示无重读）。
-    shared_depth: 链上最深跨会话共享节点的 root->node 深度（0 表示无共享）。
+    叶子被驱逐后若被再次命中，需要重算的就是这 leaf_len 个 token（父链仍在，
+    只是从 D_n + L_n/2 深度处重新做 attn 交叉），这是代价因子的物理来源。
     """
     leaf_len = _node_len(node)
-    nodes = [node]
-    session_ids = {getattr(node, "session_id", None)}
+    remain = 0
     cursor = getattr(node, "parent", None)
     while cursor is not None and getattr(cursor, "parent", None) is not None:
-        nodes.append(cursor)
-        session_ids.add(getattr(cursor, "session_id", None))
-        cursor = getattr(cursor, "parent", None)
-    full = sum(_node_len(n) for n in nodes)
-    remain = full - leaf_len
-    reread_depth = 0
-    shared_depth = 0
-    depth = 0
-    for item in reversed(nodes):
-        depth += _node_len(item)
-        if getattr(item, "reuse_count", 0) > 0:
-            reread_depth = depth
-        if getattr(item, "reuse_cross", 0) > 0 or (
-            share_of is not None and share_of(item) >= share_min
-        ):
-            shared_depth = depth
-    return nodes, remain, full, reread_depth, shared_depth, session_ids
-
-
-def _has_return_evidence(session_ids: set, registry, min_gaps: int) -> bool:
-    """链上任一已知会话是否已观测到至少 min_gaps 次轮间回访。"""
-    if registry is None:
-        return False
-    for sid in session_ids:
-        if not sid:
-            continue
-        state = registry.get(sid)
-        if state is not None and len(state.gaps) >= min_gaps:
-            return True
-    return False
-
-
-def _max_session_L(session_ids: set, registry) -> int:
-    """链上已知会话最近一次 prompt 长度 L 的最大值（无有效记录时返回 0）。"""
-    if registry is None:
-        return 0
-    max_l = 0
-    for sid in session_ids:
-        if not sid:
-            continue
-        state = registry.get(sid)
-        if state is not None and state.L > max_l:
-            max_l = int(state.L)
-    return max_l
-
-
-def chain_leaf_key(
-    node,
-    *,
-    floor_tokens: int,
-    weight: float,
-    tail_first: bool = True,
-    registry=None,
-    min_gaps: int = 1,
-    expired_of=None,
-    weight_scale: float = 1.0,
-    queue: Optional[str] = None,
-    share_of=None,
-    share_min: int = 2,
-    cap_floor_by_session_L: bool = False,
-    effective_lat: Optional[float] = None,
-) -> Tuple[float, float, int]:
-    """链形定价键 (eff_lat + penalty, -remain, id)，min 即淘汰。
-
-    Stage 1 全树统一定价：
-    - struct 队列：以链上最深跨会话共享深度 shared_depth作为保护配额；
-    - private：锚深 = max(有效 floor, 最深重读深度)；
-    """
-    lat = float(node.last_access_time) if effective_lat is None else float(effective_lat)
-    nodes, remain, _full, reread_depth, shared_depth, session_ids = _chain_walk(
-        node, share_of=share_of, share_min=share_min
-    )
-    if queue == "struct":
-        anchor = max(floor_tokens, shared_depth)
-        has_evidence = shared_depth > 0
-    else:
-        eff_floor = floor_tokens
-        if cap_floor_by_session_L and eff_floor > 0:
-            sess_l = _max_session_L(session_ids, registry)
-            if sess_l > 0:
-                eff_floor = min(eff_floor, sess_l)
-        anchor = max(eff_floor, reread_depth)
-        has_evidence = bool(reread_depth) or _has_return_evidence(
-            session_ids, registry, min_gaps
-        )
-
-    penalty = weight * weight_scale * max(0, anchor - remain)
-    if penalty > 0 and not has_evidence:
-        penalty = 0.0
-    if penalty > 0 and expired_of is not None and all(expired_of(item) for item in nodes):
-        penalty = 0.0
-    tie = -float(remain) if tail_first else 0.0
-    return (lat + penalty, tie, int(getattr(node, "id", 0)))
+        remain += _node_len(cursor)
+        cursor = cursor.parent
+    return remain, leaf_len
 
 
 class PricedFallback:
-    """Stage 1 全树链形定价器：时间尺度近期性 + 尾重算后悔率单向放大。
+    """Stage 1 全树淘汰定价器：预期单位时空重算收益密度（recost-density）。
 
-    定价键 = chain_leaf_key：(t_lat_aligned + valid * S_q * w *
-    max(0, anchor_q - remain), -remain, id)，min即淘汰。
-    队列保护乘数S_q = clip(1 + beta * R_q, 1.0, scale_max)
+    Score(n, t) = λ(n, t) × (1 + (D_n + L_n/2) / L_cross)^γ，每次驱逐 Score
+    最小的叶子。λ 的物理含义是「节点未来单位时间的预期命中次数（s^-1）」，
+    代价因子是「单位 token 的二次 prefill 重算代价」（深度越深越贵），两者
+    相乘即每保留 1 token 的预期重算节省。空间项 L_n 在 C(n)/M(n) 约分中
+    精确消去，无需任何人工 floor/weight。
+
+    λ(n, t) 用同一量纲统一三个来源：
+
+    - private（有 gaps 历史）：λ = S(el) / (E[T−el | T>el] + ε)。S(el) 是
+      会话自身轮间隔的经验生存函数，分母是严格条件期望剩余等待；el 超过
+      全部历史间隔（会话大概率终结）时回退平均轮间隔。临近回访的慢会话
+      λ 自动飙升，无需任何补丁。
+    - struct（跨会话模板）：λ = reuse_cross / (now − first_hit_t + ε)，
+      累计命中密度；从未被跨会话命中的退 cold。
+    - cold（无任何历史）：λ = p0 / (el + ε)，无记忆先验；此时 Score 排序
+      退化为深度加权的 LRU。
     """
 
     name = "priced_fallback"
@@ -142,23 +61,18 @@ class PricedFallback:
     def __init__(
         self,
         params,
-        gate,
         tag_of=None,
-        expired_of=None,
         *,
-        share_of=None,
-        share_min: int = 2,
+        registry=None,
+        first_hit_of=None,
     ) -> None:
-        self.params = params          # RegretGateParams（floor/weight/beta/scale_max/tau）
-        self._gate = gate             # RegretGate，提供 r(queue)
+        self.params = params          # RegretGateParams（p0/eps_s/l_cross_tokens/gamma）
         self._tag_of = tag_of or (
             lambda node: HeterCacheNodeTag.coerce(getattr(node, "queue_tag", None))
         )
-        self._expired_of = expired_of
-        self._share_of = share_of     # NodeShareLedger.share_of
-        self._share_min = int(share_min)
+        self._registry = registry     # SessionRegistry（λ_priv 的 gaps 来源）
+        self._first_hit_of = first_hit_of  # NodeShareLedger.first_hit_of（λ_struct）
         self._now = time.monotonic
-        self._registry = None
         # ---- 观测 ----
         self.picks = 0
 
@@ -168,128 +82,87 @@ class PricedFallback:
     def bind_registry(self, registry) -> None:
         self._registry = registry
 
-    def queue_scales(self) -> Dict[str, float]:
-        """各队列保护乘数：S_q = clip(1 + beta * R_q, 1.0, scale_max)，单向放大。"""
-        beta = self.params.beta
-        s_max = getattr(self.params, "scale_max", 4.0)
+    # ------------------------------------------------------------ λ 估计
+    def _lambda_cold(self, node, now: float) -> float:
+        """无历史节点：无记忆先验 p0/(el+ε)，el = 节点闲置时长。"""
+        el = max(0.0, now - float(getattr(node, "last_access_time", now)))
+        return self.params.p0 / (el + self.params.eps_s)
 
-        scales: Dict[str, float] = {}
-        for q in VALUE_QUEUES:
-            rg_factor = 1.0
-            if beta > 0 and self._gate is not None:
-                r_q = self._gate.r(q)
-                if r_q is not None:
-                    rg_factor = 1.0 + beta * r_q
-            scales[q] = min(s_max, max(1.0, rg_factor))
-        return scales
+    def _lambda_private(self, node, now: float) -> float:
+        """private：λ = S(el) / (E[T−el | T>el] + ε)。
 
-    def _effective_lat(self, node, queue: str, now: float) -> float:
-        """连续时间尺度近期性：闲置时长按队列特征周期归一化到基准尺度 tau_ref。
-        - private：τ(n) = clip(median(会话实测轮间隔 gaps), tau_private_min,
-          tau_private_max)，|gaps| >= 1 即生效，无样本回退 tau_ref；
-        - struct：τ(n) = tau_ref · min(struct_share_scale_max, 1 + ln(1+share))，
-          共享度越高时间尺度越长（热模板被更宽容地对待）。
+        el 取会话闲置时长（node 的会话在 touch 时会刷新 last_active，与节点
+        闲置时长同拍）。会话无记录 / 无 gaps 样本时退 cold。
         """
-        raw_lat = float(node.last_access_time)
-        if not getattr(self.params, "time_scale_align", True):
-            return raw_lat
-        tau_ref = float(self.params.tau_ref_s)
-        tau_n = tau_ref
-        if queue == "private" and self._registry is not None:
-            sid = getattr(node, "session_id", None)
-            if sid:
-                st = self._registry.get(sid)
-                if st is not None and len(st.gaps) >= 1:
-                    tau_n = min(
-                        float(self.params.tau_private_max_s),
-                        max(float(self.params.tau_private_min_s), median(st.gaps)),
-                    )
-        elif queue == "struct" and self._share_of is not None:
-            share = max(0, int(self._share_of(node)))
-            if share > 0:
-                s_max = float(self.params.struct_share_scale_max)
-                tau_n = tau_ref * min(s_max, 1.0 + math.log1p(share))
-        elapsed = max(0.0, now - raw_lat)
-        return now - (tau_ref / tau_n) * elapsed
-
-    def _hazard_scale(self, node, queue: str) -> float:
-        """会话回访风险的罚项调制，仅 private 队列，两种模式：
-        - hazard_release（分级释放）：φ = S(el)，即会话自身 gaps 的经验
-          生存函数直接乘进罚项——会话刚活跃（el 小于最小间隔）→ φ=1 全额
-          保护；elapsed 超过历史最大轮间隔 → φ=0 罚项归零（比硬性
-          session_life 过期更早、更平滑地放走死链）。
-        - hazard_kappa（放大）：φ = 1 + κ·S(el)，单向放大。
-        """
-        release = bool(getattr(self.params, "hazard_release", False))
-        kappa = float(getattr(self.params, "hazard_kappa", 0.0) or 0.0)
-        if (not release and kappa <= 0.0) or self._registry is None or queue != "private":
-            return 1.0
-        sid = getattr(node, "session_id", None)
-        if not sid:
-            return 1.0
-        st = self._registry.get(sid)
-        if st is None:
-            return 1.0
-        gaps = getattr(st, "gaps", None) or []
+        registry = self._registry
+        state = (
+            registry.get(getattr(node, "session_id", None))
+            if registry is not None
+            else None
+        )
+        gaps = getattr(state, "gaps", None) if state is not None else None
         if not gaps:
-            return 1.0
-        el = self._now() - float(getattr(st, "last_active", 0.0))
-        if release and bool(getattr(self.params, "hazard_release_ever", False)):
-            # 视界 = 历史最大轮间隔：闲置未超过它就全额保护（不释放）。
-            if el <= float(getattr(st, "gap_max", 0.0)):
-                return 1.0
-        surv = sum(1 for g in gaps if g >= el) / len(gaps)
-        if release:
-            floor = float(getattr(self.params, "hazard_release_floor", 0.0) or 0.0)
-            if bool(getattr(self.params, "hazard_release_trust", False)):
-                # 置信缩放：gaps 样本不足时 floor 抬向 1（不轻信释放），
-                # 样本接近 GAP_WINDOW 时过渡到配置的 floor。
-                window = float(getattr(self._registry, "GAP_WINDOW", 8) or 8)
-                conf = min(1.0, len(gaps) / max(1.0, window))
-                floor = 1.0 - (1.0 - floor) * conf
-            return max(floor, surv)
-        return 1.0 + kappa * surv
+            return self._lambda_cold(node, now)
+        el = max(0.0, now - float(getattr(state, "last_active", now)))
+        survivors = [g for g in gaps if g > el]
+        s_el = len(survivors) / len(gaps)
+        if survivors:
+            # 严格条件期望：E[T - el | T > el]
+            wait = sum(g - el for g in survivors) / len(survivors)
+        else:
+            # el 已超过全部历史间隔：会话大概率终结，回退平均轮间隔兜底，
+            # 让 λ 只由 S(el)→0 主导（死会话自然沉底）。
+            wait = sum(gaps) / len(gaps)
+        wait = max(0.0, wait)
+        return s_el / (wait + self.params.eps_s)
+
+    def _lambda_struct(self, node, now: float) -> float:
+        """struct：λ = reuse_cross / (now − first_hit_t + ε)。
+
+        从未被跨会话命中（reuse_cross=0 / 账本无记录）退 cold：Stage 0 已把
+        无复用瞬态清掉，能到这里的 struct 新节点按无记忆先验对待。
+        """
+        first_t = self._first_hit_of(node) if self._first_hit_of is not None else None
+        cross = int(getattr(node, "reuse_cross", 0) or 0)
+        if first_t is None or cross <= 0:
+            return self._lambda_cold(node, now)
+        return cross / (max(0.0, now - float(first_t)) + self.params.eps_s)
+
+    def _lambda(self, node, now: float) -> float:
+        queue = self._tag_of(node).queue_name
+        if queue == "struct":
+            return self._lambda_struct(node, now)
+        # private 与 trans（漏过 Stage 0 的已复用瞬态）都走会话回访估计；
+        # trans 会话多无 gaps 历史，自然落 cold。
+        return self._lambda_private(node, now)
+
+    # ------------------------------------------------------------ 定价
+    def score_key(self, node, now: Optional[float] = None) -> Tuple[float, float, int]:
+        """定价键 (Score, -remain, id)，min 即淘汰。
+
+        Score = λ(n,t) × (1 + (D_n + L_n/2)/L_cross)^γ；Score 同分时尾优先
+        （remain 小的先走，防碎链），再按 id 稳定排序。
+        """
+        now = self._now() if now is None else float(now)
+        remain, leaf_len = _chain_tokens(node)
+        lam = self._lambda(node, now)
+        cost_factor = 1.0 + (remain + leaf_len / 2.0) / float(
+            self.params.l_cross_tokens
+        )
+        score = lam * (cost_factor ** float(self.params.gamma))
+        return (score, -float(remain), int(getattr(node, "id", 0)))
 
     def pick(self, leaves, registry=None) -> Optional["TreeNode"]:
-        """全树叶子按时间尺度近期性 + 尾延迟后悔放大定价取最低权值的叶子节点;"""
+        """全树叶子按预期重算收益密度定价，驱逐 Score 最小的叶子节点。"""
         if registry is not None:
             self._registry = registry
         pool = [node for node in (leaves or ())]
         if not pool:
             return None
         self.picks += 1
-        weight = self.params.weight
-        scales = self.queue_scales()
-        floor_by_queue = getattr(self.params, "floor_by_queue", None) or {}
-        default_floor = self.params.floor_tokens
-        now = self._now()
+        return min(pool, key=self.score_key)
 
-        def price(node):
-            q = self._tag_of(node).queue_name
-            scale = scales.get(q, 1.0)
-            floor_q = floor_by_queue.get(q, default_floor)
-            eff_lat = self._effective_lat(node, q, now)
-            return chain_leaf_key(
-                node,
-                floor_tokens=floor_q,
-                weight=weight,
-                tail_first=True,
-                registry=self._registry,
-                min_gaps=self.params.min_gaps,
-                expired_of=self._expired_of,
-                weight_scale=scale * self._hazard_scale(node, q),
-                queue=q,
-                share_of=self._share_of,
-                share_min=self._share_min,
-                cap_floor_by_session_L=getattr(
-                    self.params, "cap_floor_by_session_L", False
-                ),
-                effective_lat=eff_lat,
-            )
-
-        return min(pool, key=price)
-
-    def stats(self) -> Dict[str, float]:
+    def stats(self) -> dict:
         return {"picks": self.picks}
 
     def reset(self) -> None:

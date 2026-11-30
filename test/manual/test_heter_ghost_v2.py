@@ -8,8 +8,8 @@
 3. 同会话 Ghost 命中：前缀升 QPRIVATE + reuse_count=1 + 会话晋升 PRIVATE
    + gaps 写入 now - ghost.ts；
 4. 已晋升 PRIVATE 会话的 Turn 2+ 新尾块直通 Stage 1（is_one_shot == False）；
-5. PricedFallback._effective_lat：QPRIVATE 按 clip(median(gaps), 7.5, 360)
-   连续缩放（|gaps| >= 1 即生效），QSTRUCT 按 min(4.0, 1+ln(1+share)) 缩放；
+5. PricedFallback λ 估计：QPRIVATE 按会话生存函数/条件期望剩余等待，
+   QSTRUCT 按 reuse_cross/(now-first_hit) 累计密度，无历史退 p0/(el+ε)；
 6. Ghost 超过 ratio × capacity 后 FIFO 淘汰最老条目。
 
 装载手法同 test_reuse_count.py：重依赖 stub 顶掉，`python/` 下模块按路径装载。
@@ -307,51 +307,48 @@ def test_same_session_ghost_hit():
 
 
 # ---------------------------------------------------------------------------
-# 5. Stage 1 连续时间尺度公式
+# 5. Stage 1 λ 估计（真策略装配路径）
 # ---------------------------------------------------------------------------
-def test_effective_lat():
-    print("[5] _effective_lat 连续时间尺度")
+def test_lambda_integrated():
+    print("[5] λ 估计：真策略装配后 private/struct/cold 数值")
     clock = {"t": 10000.0}
     cache, st = _make_cache(clock)
     fb = st.priced_fallback
+    params = fb.params
 
-    # private：gaps=[100] → tau=clip(100, 7.5, 360)=100；闲置 50s →
-    # eff = now - (120/100)*50 = now - 60
+    # private：gaps=[100]（每 100s 回访），last_active=now → el=0？
+    # promote_private(now=t) 置 last_active=t；节点闲置 50s。
+    # el 用会话闲置 0 → S=1, E[T|T>0]=100 → λ=100/101
     st.session_registry.promote_private("sp", gap_s=100.0, now=clock["t"])
     node = rc.TreeNode()
     node.session_id = "sp"
     node.last_access_time = clock["t"] - 50.0
-    eff = fb._effective_lat(node, "private", clock["t"])
-    check(abs(eff - (clock["t"] - 60.0)) < 1e-9, f"private tau=100 缩放，got {eff}")
+    lam = fb._lambda_private(node, clock["t"])
+    check(abs(lam - 1.0 / 101.0) < 1e-9, f"λ_priv = S/(E+ε) = 1/101, got {lam}")
 
-    # private：clip 下界 7.5
-    st.session_registry.promote_private("sq", gap_s=1.0, now=clock["t"])
-    node2 = rc.TreeNode()
-    node2.session_id = "sq"
-    node2.last_access_time = clock["t"] - 50.0
-    eff2 = fb._effective_lat(node2, "private", clock["t"])
-    check(abs(eff2 - (clock["t"] - (120.0 / 7.5) * 50.0)) < 1e-9,
-          f"private tau clip 到 7.5，got {eff2}")
+    # private：会话闲置超过间隔一半 → S=1, E=100-60=40 → λ=100/41
+    clock["t"] = 10060.0
+    lam2 = fb._lambda_private(node, clock["t"])
+    check(abs(lam2 - 1.0 / 41.0) < 1e-9, f"临近回访 λ 升至 1/41, got {lam2}")
 
-    # struct：share=2 → tau=120*min(4, 1+ln(3))
-    import math
-
+    # struct：首次跨会话命中时刻 = on_hit 时刻；λ = reuse_cross/(now-first+ε)
     node3 = rc.TreeNode()
     node3.session_id = "owner"
     node3.last_access_time = clock["t"] - 50.0
     st.node_share.on_hit(node3, "x1")
     st.node_share.on_hit(node3, "x2")
-    tau = 120.0 * min(4.0, 1.0 + math.log1p(2))
-    eff3 = fb._effective_lat(node3, "struct", clock["t"])
-    check(abs(eff3 - (clock["t"] - (120.0 / tau) * 50.0)) < 1e-9,
-          f"struct 共享度对数加成 tau={tau:.2f}，got {eff3}")
+    node3.reuse_cross = 2
+    first_t = st.node_share.first_hit_of(node3)
+    lam3 = fb._lambda_struct(node3, clock["t"])
+    check(abs(lam3 - 2.0 / (clock["t"] - first_t + params.eps_s)) < 1e-9,
+          f"λ_struct = cross/(now-first+ε) = {lam3}")
 
-    # 无样本 private 回退 tau_ref（不缩放）
+    # 无样本 private 回退 cold：λ = p0/(el+ε)
     node4 = rc.TreeNode()
     node4.session_id = "no-such-session"
     node4.last_access_time = clock["t"] - 50.0
-    eff4 = fb._effective_lat(node4, "private", clock["t"])
-    check(abs(eff4 - node4.last_access_time) < 1e-9, "无 gaps 样本回退 tau_ref")
+    lam4 = fb._lambda_private(node4, clock["t"])
+    check(abs(lam4 - params.p0 / 51.0) < 1e-9, f"无历史退 cold λ=p0/(el+ε), got {lam4}")
 
 
 # ---------------------------------------------------------------------------
@@ -464,7 +461,7 @@ def main():
     test_evict_writes_ghost()
     test_cross_session_ghost_hit()
     test_same_session_ghost_hit()
-    test_effective_lat()
+    test_lambda_integrated()
     test_ghost_fifo_bound()
     test_regressions()
     test_unbounded_ghost_and_cap_floor()
@@ -480,7 +477,7 @@ def main():
 # 8. 无界 Ghost（ratio=inf）与 cap_floor_by_session_L
 # ---------------------------------------------------------------------------
 def test_unbounded_ghost_and_cap_floor():
-    print("[8] 无界 Ghost 与 private 锚按会话 L 封顶")
+    print("[8] 无界 Ghost（ratio=inf）")
     # 8a. ratio=inf：capacity_tokens=None，写入永不 FIFO 淘汰
     clock = {"t": 1000.0}
     cache, st = _make_cache(clock, ghost_capacity=0)  # 先不绑
@@ -498,148 +495,16 @@ def test_unbounded_ghost_and_cap_floor():
     m, _, _ = st.ghost.match_prefix(_find_leaf(cache, [1] * 128))
     check(m > 0, "无界模式下最老指纹仍可命中")
 
-    # 8b. cap_floor_by_session_L=True：private 锚深按会话 L 封顶
-    from sglang.srt.mem_cache.heter_cache.override import chain_leaf_key
-
-    reg = hu.SessionRegistry(now=lambda: clock["t"])
-    reg.touch("sl", rid="r1", prompt_len=4000)
-    parent = rc.TreeNode()
-    parent.key = rc.RadixKey(array("q", [1] * 1000), None)
-    parent.value = torch.arange(1000, dtype=torch.int64)
-    parent.reuse_count = 1  # 提供重读证据，罚项不被证据门清零
-    parent.session_id = "sl"
-    leaf = rc.TreeNode()
-    leaf.key = rc.RadixKey(array("q", [2] * 500), None)
-    leaf.value = torch.arange(500, dtype=torch.int64)
-    leaf.session_id = "sl"
-    leaf.parent = parent
-    parent.children = {leaf.key.child_key(1): leaf}
-    parent.parent = cache.root_node
-
-    kw = dict(floor_tokens=8192, weight=0.02, tail_first=True, registry=reg,
-              min_gaps=1, queue="private")
-    k_cap = chain_leaf_key(leaf, cap_floor_by_session_L=True, **kw)
-    k_uncap = chain_leaf_key(leaf, cap_floor_by_session_L=False, **kw)
-    # remain=1000；capped anchor=min(8192, 4000)=4000 → penalty=0.02*3000=60
-    # uncapped anchor=8192 → penalty=0.02*7192=143.84
-    expect = 0.02 * (8192 - 4000)
-    diff = k_uncap[0] - k_cap[0]
-    check(abs(diff - expect) < 1e-9,
-          f"锚深按 L 封顶后罚项差={diff:.2f}（期望 {expect:.2f}）")
-
 
 
 
 # ---------------------------------------------------------------------------
-# 9. hazard 罚项放大 与 weak ghost promotion
+# 9. ghost_promo_backfill 弱晋升
 # ---------------------------------------------------------------------------
 def test_hazard_and_weakpromo():
-    print("[9] hazard_kappa 罚项放大 与 ghost_promo_backfill 弱晋升")
-    from sglang.srt.mem_cache.heter_cache.override import chain_leaf_key
-
-    # 9a. hazard：gaps=[50]，el=10 → S=1 → φ=1+κ；el=60（超最大间隔）→ φ=1
-    clock = {"t": 1000.0}
-    _, st_on = _make_cache(
-        clock, share_config={}, 
-    )
-    # 用带 hazard 的策略重建（_make_cache 不传 regret_gate，这里手造）
-    hu.SessionRegistry.reset_global()
-    st_hz = ep.HeterCacheStrategy(
-        share={}, regret_gate={"hazard_kappa": 2.0}, now=lambda: clock["t"]
-    )
-    st_hz.use_clock(lambda: clock["t"])
-    fb = st_hz.priced_fallback
-    reg = st_hz.session_registry
-    reg.promote_private("sh", gap_s=50.0, now=990.0)
-    node = rc.TreeNode()
-    node.session_id = "sh"
-    check(abs(fb._hazard_scale(node, "private") - 3.0) < 1e-9,
-          "el=10 < min gap → 满放大 φ=3")
-    clock["t"] = 1060.0
-    check(abs(fb._hazard_scale(node, "private") - 1.0) < 1e-9,
-          "el=70 > max gap → 回落 φ=1")
-    # 9a-2. hazard_release：φ=S(el)，释放模式
-    clock["t"] = 1000.0  # 复位时钟（上一段已推到 1060）
-    hu.SessionRegistry.reset_global()
-    st_rel = ep.HeterCacheStrategy(
-        share={}, regret_gate={"hazard_release": True}, now=lambda: clock["t"]
-    )
-    st_rel.use_clock(lambda: clock["t"])
-    fbr = st_rel.priced_fallback
-    reg2 = st_rel.session_registry
-    reg2.promote_private("sr", gap_s=50.0, now=990.0)
-    reg2.promote_private("sr", gap_s=20.0, now=995.0)  # gaps=[50,20]，last_active=995
-    noder = rc.TreeNode()
-    noder.session_id = "sr"
-    check(abs(fbr._hazard_scale(noder, "private") - 1.0) < 1e-9,
-          "release: el=10 < min gap → φ=1 全额保护")
-    clock["t"] = 1025.0  # el=35，半个间隔样本
-    check(abs(fbr._hazard_scale(noder, "private") - 0.5) < 1e-9,
-          "release: el=35 → φ=0.5 半释放")
-    clock["t"] = 1060.0
-    check(abs(fbr._hazard_scale(noder, "private") - 0.0) < 1e-9,
-          "release: el=70 > max gap → φ=0 罚项归零")
-    # floor 模式：过期会话保留 floor 比例的罚项
-    hu.SessionRegistry.reset_global()
-    st_f = ep.HeterCacheStrategy(
-        share={}, regret_gate={"hazard_release": True, "hazard_release_floor": 0.5},
-        now=lambda: clock["t"],
-    )
-    st_f.use_clock(lambda: clock["t"])
-    fbf = st_f.priced_fallback
-    reg3 = st_f.session_registry
-    reg3.promote_private("sf", gap_s=50.0, now=990.0)
-    nodef = rc.TreeNode()
-    nodef.session_id = "sf"
-    clock["t"] = 1060.0
-    check(abs(fbf._hazard_scale(nodef, "private") - 0.5) < 1e-9,
-          "release+floor: el=70 > max gap → φ=floor=0.5")
-    # trust 模式：floor 随样本量从 1 线性过渡到 floor（gaps=1 → floor≈0.9375）
-    hu.SessionRegistry.reset_global()
-    st_t = ep.HeterCacheStrategy(
-        share={}, regret_gate={"hazard_release": True, "hazard_release_floor": 0.5,
-                               "hazard_release_trust": True},
-        now=lambda: clock["t"],
-    )
-    st_t.use_clock(lambda: clock["t"])
-    fbt = st_t.priced_fallback
-    reg4 = st_t.session_registry
-    reg4.promote_private("st", gap_s=50.0, now=990.0)  # 1 个样本
-    nodet = rc.TreeNode()
-    nodet.session_id = "st"
-    clock["t"] = 1060.0
-    expect = 1.0 - (1.0 - 0.5) * (1.0 / 8.0)
-    check(abs(fbt._hazard_scale(nodet, "private") - expect) < 1e-9,
-          f"release+trust: 单样本 floor 抬升到 {expect:.4f}")
-    # ever 视界：闲置未超过历史最大间隔 → 全额保护；超过 → 正常释放
-    hu.SessionRegistry.reset_global()
-    st_e = ep.HeterCacheStrategy(
-        share={}, regret_gate={"hazard_release": True, "hazard_release_floor": 0.5,
-                               "hazard_release_ever": True},
-        now=lambda: clock["t"],
-    )
-    st_e.use_clock(lambda: clock["t"])
-    fbe = st_e.priced_fallback
-    reg5 = st_e.session_registry
-    reg5.promote_private("se", gap_s=50.0, now=990.0)   # 历史最大间隔 50s
-    reg5.promote_private("se", gap_s=20.0, now=995.0)  # 滑窗=[50,20]，gap_max=50
-    nodee = rc.TreeNode()
-    nodee.session_id = "se"
-    clock["t"] = 1035.0  # el=40 < gap_max=50（滑窗 S=0 但 ever 视界不释放）
-    check(abs(fbe._hazard_scale(nodee, "private") - 1.0) < 1e-9,
-          "release+ever: el=40 < 历史最大间隔 50 → 全额保护")
-    clock["t"] = 1060.0  # el=65 > gap_max=50 → 正常释放
-    check(abs(fbe._hazard_scale(nodee, "private") - 0.5) < 1e-9,
-          "release+ever: el=65 > 历史最大间隔 50 → φ=floor=0.5")
-    check(abs(fb._hazard_scale(node, "struct") - 1.0) < 1e-9,
-          "struct 队列不参与 hazard")
-    # κ=0（默认）恒 1
-    fb0 = st_on.priced_fallback
-    check(abs(fb0._hazard_scale(node, "private") - 1.0) < 1e-9,
-          "hazard_kappa=0 恒 φ=1（基线行为不变）")
-
-    # 9b. weakpromo：backfill 关闭时跨会话 Ghost 命中不回填 share_of
-    clock["t"] = 2000.0
+    print("[9] ghost_promo_backfill 弱晋升")
+        # 9b. weakpromo：backfill 关闭时跨会话 Ghost 命中不回填 share_of
+    clock = {"t": 2000.0}
     cache_wp, st_wp = _make_cache(
         clock, share_config={"ghost_promo_backfill": False}
     )

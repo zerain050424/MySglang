@@ -109,10 +109,6 @@ class FakeNode:
 
 
 class TestHeterCacheRefactor(unittest.TestCase):
-    def test_median(self):
-        self.assertEqual(utils.median([3.0, 1.0, 2.0]), 2.0)
-        self.assertEqual(utils.median([10.0, 1.0, 3.0, 2.0]), 2.5)
-
     def test_session_registry_and_probe_order(self):
         clock = [0.0]
         seen = []

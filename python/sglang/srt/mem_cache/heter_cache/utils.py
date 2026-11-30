@@ -254,18 +254,21 @@ class ShareParams:
 
 @dataclasses.dataclass
 class RegretGateParams:
-    """滑窗尾重算后悔率追踪 + Stage 1 链形定价参数。
+    """滑窗尾重算后悔率追踪（观测面）+ Stage 1 淘汰定价（rho-cost）参数。
 
-    弃权裁决（k / r_min / early_priced）已随 VD 仲裁整体删除；本参数组只保留
-    数据面（滑窗后悔率 R_q）与定价面（PricedFallback）旋钮：
+    定价面已换成预期单位时空重算收益密度（recost-density）：
 
-        R_q = 窗口 W 内 join 回队列 q 的淘汰内容 token ÷ 同窗从 q 削掉的 token
+        Score(n, t) = λ(n, t) × (1 + (D_n + L_n/2) / L_cross)^γ，驱逐最小者。
 
-    削了没人回来读（冷尾巴）→ R≈0；削了锚（会话回来 miss）→ R 飙升 →
-    Stage 1 按 S_q = clip(1 + beta * R_q, 1.0, scale_max) 单向放大该队锚罚。
+    旧的时间轴+罚项链形定价（tau_ref / floor / weight / hazard 系列旋钮）已
+    整体删除；本参数组只保留：
+
+    - 数据面（R_q 观测）：R_q = 窗口 W 内 join 回队列 q 的淘汰内容 token
+      ÷ 同窗从 q 削掉的 token，只供观测与报告，不再反馈进定价；
+    - 定价面（PricedFallback）四个旋钮：p0 / eps_s / l_cross_tokens / gamma。
 
     Attributes:
-        enabled: 是否装配 RegretGate；关闭时 R_q 恒 None，S_q 恒 1。
+        enabled: 是否装配 RegretGate；关闭时 R_q 恒 None（纯观测面开关）。
         window_s: 滑窗 W（秒），所有队列共用，不按队拆。
         min_evicted: 采样下限：窗口内削掉量不足的队列 R_q 返回 None。
         retain_s: stamp 保留时长（秒），须覆盖最大的会话轮间隔，
@@ -274,8 +277,14 @@ class RegretGateParams:
         context: content_key 的上下文 token 数，与 regret_ledger.CONTEXT_TOKENS
             同值——观测账本在场时以账本的为准（键同源才有 join），仅当账本缺席
             而本门单独启用时使用本值。
-        floor_tokens / weight / beta: 定价参数；β=0 退化为纯形状定价，
-            β>0 把实测后悔密度乘进锚罚（历史亏得多的队列锚罚更重）。
+        tail_recompute_min: 断点页 join 后悔计入阈值（观测面，与定价无关）。
+        p0: 无历史节点（cold）的无记忆复用先验，λ_cold = p0 / (el + ε)。
+        eps_s: λ 的平滑项（秒）：防等待期望/闲置时长为 0 时命中率爆大。
+        l_cross_tokens: 二次 prefill 的 attn 交叉长度基准 L_cross（token），
+        代价因子 1 + (D_n + L_n/2)/L_cross 的归一化尺度；仿真口径取
+        attn_cross_tokens（p8k3_d40 = 16384）。
+        gamma: 代价项凸放大指数；γ=1 严格对齐平均重算代价，γ>1 向 P90
+        倾斜（深层长链节点被超线性保护）。参数位保留，扫描用。
     """
 
     enabled: bool = True
@@ -284,41 +293,12 @@ class RegretGateParams:
     retain_s: float = 900.0
     max_stamps: int = 200_000
     context: int = 16
-    floor_tokens: int = 8192
-    floor_by_queue: Dict[str, int] = dataclasses.field(
-        default_factory=lambda: {"struct": 0, "private": 8192}
-    )
-    weight: float = 0.02
-    beta: float = 1.0
-    scale_max: float = 4.0
     tail_recompute_min: int = 2048
-    time_scale_align: bool = True
-    # Stage 1 连续时间尺度：QPRIVATE 按会话实测轮间隔中位数 clip 到
-    # [tau_private_min_s, tau_private_max_s]；QSTRUCT 按共享度对数加成
-    # tau_ref * min(struct_share_scale_max, 1 + ln(1 + share))。
-    tau_ref_s: float = 120.0
-    tau_private_min_s: float = 7.5
-    tau_private_max_s: float = 360.0
-    min_gaps: int = 1
-    struct_share_scale_max: float = 4.0
-    # private 锚深 floor 按会话最近 prompt 长度 L 封顶（锚不超整链）：
-    # 打开后长会话链的锚深与链长对齐，防止长链因浅锚被定价淘汰造成整链重算。
-    cap_floor_by_session_L: bool = False
-    # 会话回访风险罚项放大：φ = 1 + hazard_kappa · P̂(还会回来)，仅 private 队列。
-    # P̂ 用会话自身 gaps 的经验生存函数（elapsed 超过历史最大轮间隔 → 0）。
-    # 单向放大（φ >= 1），κ=0 时完全关闭。
-    hazard_kappa: float = 0.0
-    # 分级释放：φ = max(hazard_release_floor, S(el)) 直接乘进罚项，会话超过其
-    # 历史轮间隔分布后保护平滑衰减到 floor（0=全释放）；比硬性 session_life
-    # 过期更早放走死链。仅 private 队列。
-    hazard_release: bool = False
-    hazard_release_floor: float = 0.0
-    # 置信缩放：floor 随 gaps 样本量从 1 线性过渡到 hazard_release_floor
-    # （样本不足时不轻信生存估计，保留更多保护）。默认关 = 固定 floor。
-    hazard_release_trust: bool = False
-    # 释放视界用「历史最大轮间隔」而非滑窗：会话闲置未超过其一生最长间隔时
-    # 不释放（突发到达的会话 burst 间大间隔被永久记住，不再被滑窗挤出）。
-    hazard_release_ever: bool = False
+    # ---- Stage 1 定价（rho-cost density）----
+    p0: float = 0.2
+    eps_s: float = 1.0
+    l_cross_tokens: float = 16384.0
+    gamma: float = 1.0
 
     def __post_init__(self):
         if self.window_s <= 0:
@@ -336,53 +316,24 @@ class RegretGateParams:
             raise ValueError(f"regret_gate.max_stamps must be >= 1, got {self.max_stamps}")
         if self.context < 1:
             raise ValueError(f"regret_gate.context must be >= 1, got {self.context}")
-        if self.floor_tokens < 0:
-            raise ValueError(
-                f"regret_gate.floor_tokens must be >= 0, got {self.floor_tokens}"
-            )
-        if self.weight < 0:
-            raise ValueError(f"regret_gate.weight must be >= 0, got {self.weight}")
-        if self.beta < 0:
-            raise ValueError(f"regret_gate.beta must be >= 0, got {self.beta}")
-        if self.scale_max < 1.0:
-            raise ValueError(
-                f"regret_gate.scale_max must be >= 1.0, got {self.scale_max}"
-            )
         if self.tail_recompute_min < 0:
             raise ValueError(
                 f"regret_gate.tail_recompute_min must be >= 0, got {self.tail_recompute_min}"
             )
-        if self.tau_ref_s <= 0:
-            raise ValueError(f"regret_gate.tau_ref_s must be > 0, got {self.tau_ref_s}")
-        if not (0 < self.tau_private_min_s <= self.tau_private_max_s):
+        if not (0.0 < self.p0 <= 1.0):
             raise ValueError(
-                "regret_gate.tau_private_min_s must be in (0, tau_private_max_s], "
-                f"got {self.tau_private_min_s} > {self.tau_private_max_s}"
+                f"regret_gate.p0 must be in (0.0, 1.0], got {self.p0}"
             )
-        if self.min_gaps < 1:
+        if self.eps_s <= 0:
+            raise ValueError(f"regret_gate.eps_s must be > 0, got {self.eps_s}")
+        if self.l_cross_tokens <= 0:
             raise ValueError(
-                f"regret_gate.min_gaps must be >= 1, got {self.min_gaps}"
+                f"regret_gate.l_cross_tokens must be > 0, got {self.l_cross_tokens}"
             )
-        if self.struct_share_scale_max < 1.0:
+        if self.gamma < 1.0:
             raise ValueError(
-                f"regret_gate.struct_share_scale_max must be >= 1.0, got {self.struct_share_scale_max}"
+                f"regret_gate.gamma must be >= 1.0 (凸放大单向), got {self.gamma}"
             )
-        if self.hazard_kappa < 0.0:
-            raise ValueError(
-                f"regret_gate.hazard_kappa must be >= 0.0, got {self.hazard_kappa}"
-            )
-        if not (0.0 <= self.hazard_release_floor <= 1.0):
-            raise ValueError(
-                f"regret_gate.hazard_release_floor must be in [0.0, 1.0], "
-                f"got {self.hazard_release_floor}"
-            )
-        merged_floors = {"struct": 0, "private": 8192}
-        if self.floor_by_queue:
-            for q, fl in self.floor_by_queue.items():
-                if fl < 0:
-                    raise ValueError(f"regret_gate.floor_by_queue[{q!r}] must be >= 0, got {fl}")
-                merged_floors[q] = int(fl)
-        self.floor_by_queue = merged_floors
 
     @classmethod
     def from_any(cls, value=None) -> "RegretGateParams":
@@ -395,15 +346,6 @@ class RegretGateParams:
 # 参与跨队列仲裁的队列。`trans` 不在此列：它整行都是 one-shot，
 # 在 Stage 0 就被清掉，永远不会计入 VD 账本。
 VALUE_QUEUES = ("struct", "private")
-
-
-def median(values: List[float]) -> float:
-    """计算非空数值序列的中位数。"""
-    ordered = sorted(values)
-    mid = len(ordered) // 2
-    if len(ordered) % 2:
-        return float(ordered[mid])
-    return (ordered[mid - 1] + ordered[mid]) / 2.0
 
 
 # 节点标签到队列名映射

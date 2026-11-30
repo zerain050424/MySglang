@@ -476,11 +476,9 @@ class HeterCacheStrategy(EvictionStrategy):
         self.regret_gate = RegretGate(rg_params) if rg_params.enabled else None
         self.priced_fallback = PricedFallback(
             rg_params,
-            self.regret_gate,
             self.node_tag,
-            expired_of=self.session_expired,
-            share_of=self.node_share.share_of,
-            share_min=self.node_share.share_min,
+            registry=self.session_registry,
+            first_hit_of=self.node_share.first_hit_of,
         )
 
     def use_clock(self, now: Callable[[], float]) -> None:
@@ -488,6 +486,7 @@ class HeterCacheStrategy(EvictionStrategy):
         self._now = now
         self.telemetry.use_clock(now)
         self.session_registry.use_clock(now)
+        self.node_share.use_clock(now)
         if self.regret_gate is not None:
             self.regret_gate.use_clock(now)
         self.priced_fallback.use_clock(now)

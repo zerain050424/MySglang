@@ -1,25 +1,22 @@
-"""RegretGate 滑窗后悔率追踪 + 两阶段裁决 + Stage 1 定价的纯逻辑单测（不需要 torch）。
+"""RegretGate 滑窗后悔率追踪 + 两阶段裁决 + Stage 1 recost-density 定价纯逻辑单测。
 
 被测对象：
-* ``heter_cache/regret_gate.py`` 的 ``RegretGate``（R 计算、滑窗、tail 重算过滤）；
+* ``heter_cache/regret_gate.py`` 的 ``RegretGate``（R 计算、滑窗、tail 重算过滤，纯观测）；
 * ``heter_cache/selector.py`` 的 ``pick_victim``（Stage 0 -> Stage 1 -> min(id)）；
-* ``heter_cache/override.py`` 的 ``chain_leaf_key`` 与 ``PricedFallback``（S_q 单向放大、
-  连续时间尺度近期性）。
+* ``heter_cache/override.py`` 的 ``PricedFallback``（λ 估计与 Score 定价）。
 
-口径（三队列去语义化模型）：
-* R_q = 窗口内 join 回队列 q 的淘汰内容 token ÷ 同窗从 q 削掉的 token；
-* 一个 stamp 只归因一次（join 即摘除）；
-* S_q = clip(1 + beta * R_q, 1.0, scale_max)，只放大不缩小；
-* Stage 0（Purified）：已老化死链 ∪ 未复用 QTRANS（无豁免期，立即进带）；
-* eff_lat = now - (tau_ref/tau_n) * elapsed：private 按会话 gaps 中位数 clip 到
-  [tau_private_min_s, tau_private_max_s]（无样本不缩放），struct 按共享度对数加成
-  tau_ref * min(struct_share_scale_max, 1 + ln(1+share))。
+口径：
+* R_q = 窗口内 join 回队列 q 的淘汰内容 token ÷ 同窗从 q 削掉的 token（仅观测，
+  不再反馈定价）；
+* Stage 1 定价：Score = λ(n,t) × (1 + (D_n + L_n/2)/L_cross)^γ，驱逐最小者；
+  λ_priv = S(el)/(E[T−el|T>el]+ε)，λ_struct = reuse_cross/(now−first_hit_t+ε)，
+  λ_cold = p0/(el+ε)；
+* Stage 0（Purified）：已老化死链 ∪ 未复用 QTRANS（无豁免期，立即进带）。
 
-本文件的 RegretGate 队列键是任意字符串，统一用新队列名 "struct" / "private"。
+本文件的 RegretGate 队列键是任意字符串，统一用队列名 "struct" / "private"。
 """
 
 import importlib.util
-import math
 import os
 import sys
 import types
@@ -100,7 +97,7 @@ def _gate(now, **kw):
 
 
 def test_r_and_window():
-    """R = join 回的 span ÷ 削掉的 span；滑窗过期后老样本退出。"""
+    """R = join 回的 span ÷ 削掉的 span；滑窗过期后老样本退出（纯观测面）。"""
     print("[1] R = joined_span / evicted_span, sliding window")
     now = [1000.0]
     g = _gate(now, window_s=100.0, retain_s=1000.0, min_evicted=100)
@@ -149,48 +146,41 @@ def test_param_validation():
         {"retain_s": 60.0, "window_s": 120.0},   # retain < window
         {"max_stamps": 0},
         {"context": 0},
-        {"floor_tokens": -1},
-        {"weight": -0.1},
-        {"beta": -0.1},
-        {"scale_max": 0.5},
-        {"floor_by_queue": {"private": -1}},
         {"tail_recompute_min": -1},
-        {"tau_ref_s": 0.0},
-        {"tau_private_min_s": 0.0},                       # 下界必须 > 0
-        {"tau_private_min_s": 400.0, "tau_private_max_s": 300.0},  # min > max
-        {"min_gaps": 0},
-        {"struct_share_scale_max": 0.5},                  # 加成上限必须 >= 1.0
+        {"p0": 0.0},                    # 复用先验必须 > 0
+        {"p0": 1.5},                    # 复用先验必须 <= 1
+        {"eps_s": 0.0},                 # 平滑项必须 > 0
+        {"l_cross_tokens": 0.0},        # 交叉尺度必须 > 0
+        {"gamma": 0.5},                 # 凸放大必须 >= 1.0
     ):
         try:
             hu.RegretGateParams(**kwargs)
         except ValueError:
             continue
         check(False, f"非法参数未拒绝：{kwargs}")
-    # 已删除的弃权门 / VD 旋钮必须响亮拒绝，不允许静默失效
+    # 旧链形定价 / 弃权门的旋钮必须响亮拒绝，不允许静默失效
     for kwargs in ({"k": 1.2}, {"r_min": 0.3}, {"alpha": 0.5},
                    {"scale_min": 1.0}, {"priced_fallback": True},
-                   {"early_priced": True}):
+                   {"early_priced": True},
+                   {"floor_tokens": 1}, {"weight": 0.02}, {"beta": 1.0},
+                   {"scale_max": 4.0}, {"floor_by_queue": {"private": 1}},
+                   {"time_scale_align": True}, {"tau_ref_s": 120.0},
+                   {"tau_private_min_s": 7.5}, {"min_gaps": 1},
+                   {"struct_share_scale_max": 4.0},
+                   {"cap_floor_by_session_L": True},
+                   {"hazard_release": True}, {"hazard_kappa": 1.0}):
         try:
             hu.RegretGateParams(**kwargs)
-            check(False, f"已删除的参数应被拒绝：{kwargs}")
+            check(False, f"已删除的定价参数应被拒绝：{kwargs}")
         except TypeError:
             continue
     defaults = hu.RegretGateParams()
-    check(defaults.enabled is True, "W1-NEW 默认 enabled=True")
-    check(defaults.beta == 1.0 and defaults.scale_max == 4.0,
-          "HeterCache-TTFT 默认单向 Tail-Regret 参数 (beta=1.0, scale_max=4.0)")
-    check(defaults.tail_recompute_min == 2048 and defaults.time_scale_align is True,
-          "HeterCache-TTFT 默认 tail_recompute_min=2048, time_scale_align=True")
-    check(defaults.floor_by_queue == {"struct": 0, "private": 8192},
-          f"HeterCache-TTFT 默认 floor_by_queue: {defaults.floor_by_queue}")
-    check(defaults.tau_ref_s == 120.0
-          and defaults.tau_private_min_s == 7.5
-          and defaults.tau_private_max_s == 360.0,
-          f"默认时间尺度参数: tau_ref={defaults.tau_ref_s}, "
-          f"private=[{defaults.tau_private_min_s}, {defaults.tau_private_max_s}]")
-    check(defaults.min_gaps == 1 and defaults.struct_share_scale_max == 4.0,
-          f"默认 min_gaps=1, struct_share_scale_max=4.0: "
-          f"{defaults.min_gaps}/{defaults.struct_share_scale_max}")
+    check(defaults.enabled is True, "默认 enabled=True")
+    check(defaults.p0 == 0.2 and defaults.eps_s == 1.0,
+          f"recost 默认先验 p0=0.2 / eps_s=1.0: {defaults.p0}/{defaults.eps_s}")
+    check(defaults.l_cross_tokens == 16384.0 and defaults.gamma == 1.0,
+          f"recost 默认 L_cross=16384 / gamma=1.0: {defaults.l_cross_tokens}/{defaults.gamma}")
+    check(defaults.tail_recompute_min == 2048, "默认 tail_recompute_min=2048")
 
 
 class _LeafNode:
@@ -207,15 +197,6 @@ class _LeafNode:
         self.queue_tag = tag
 
 
-def _leaf_chain(segments, base_lat, tag=None):
-    """segments: [(tokens, reuse_count, session_id), ...] 从浅到深，返回叶子。"""
-    parent = None
-    for tokens, rc, sid in segments:
-        base_lat += 1.0
-        parent = _LeafNode(_FakeId.next(), tokens, base_lat, rc, parent, sid, tag)
-    return parent
-
-
 class _FakeId:
     next_id = 0
 
@@ -223,6 +204,15 @@ class _FakeId:
     def next(cls):
         cls.next_id += 1
         return cls.next_id
+
+
+def _leaf_chain(segments, base_lat, tag=None):
+    """segments: [(tokens, reuse_count, session_id), ...] 从浅到深，返回叶子。"""
+    parent = None
+    for tokens, rc, sid in segments:
+        base_lat += 1.0
+        parent = _LeafNode(_FakeId.next(), tokens, base_lat, rc, parent, sid, tag)
+    return parent
 
 
 class _FakeStrategy:
@@ -243,50 +233,65 @@ class _FakeStrategy:
         return (1, node.last_access_time, node.id)
 
 
-def test_priced_fallback_beta_weighting():
-    """R 归因加权：同形状的两个叶子，历史亏得多的队列更贵。"""
-    print("[4] priced fallback: beta * R attribution weighting")
-    now = [1000.0]
-    g = _gate(now, window_s=1_000_000.0, retain_s=2_000_000.0, min_evicted=100)
-    # private R≈0.8，struct R=0
-    for i in range(10):
-        g.on_evict(key=2000 + i, queue="private", span=1000)
-    for i in range(8):
-        g.on_request(key=2000 + i)
-    for i in range(10):
-        g.on_evict(key=3000 + i, queue="struct", span=1000)
+def test_lambda_estimates():
+    """三个 λ 来源的数值口径：private 生存/条件期望、struct 累计密度、cold 先验。"""
+    print("[4] lambda estimates: priv / struct / cold")
+    now = [1015.0]
+    params = hu.RegretGateParams(enabled=True)
+    fb = ov.PricedFallback(params)
+    fb.use_clock(lambda: now[0])
+    reg = hu.SessionRegistry(now=lambda: now[0])
+    fb.bind_registry(reg)
 
-    params = hu.RegretGateParams(enabled=True, floor_tokens=4096, weight=0.02, beta=1.0)
-    fb = ov.PricedFallback(params, g)
+    # private：gaps=[10]（会话每 10s 回访），last_active=1010 → el=5
+    # S(5)=1/1，E[T-5|T>5]=10-5=5 → λ = 1/6
+    reg.touch("s1", rid="r1", prompt_len=100, now=1000.0)
+    reg.touch("s1", rid="r2", prompt_len=100, now=1010.0)
+    p_node = _leaf_chain([(1000, 1, "s1")], 900.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
+    lam = fb._lambda_private(p_node, now[0])
+    check(abs(lam - 1.0 / 6.0) < 1e-9, f"λ_priv = S/(E+ε) = 1/6, got {lam}")
 
-    def mk_leaf(sid, tag=None):
-        # 两条同形状的单段链（remain=0），只差队列归属
-        return _LeafNode(_FakeId.next(), 1000, 10.0, 1, None, sid, tag=tag)
+    # private：el 超过全部历史间隔（12 > 10）→ S=0 → λ=0（死会话沉底）
+    now[0] = 1022.0
+    check(fb._lambda_private(p_node, now[0]) == 0.0,
+          f"el>全部历史间隔 → λ=0, got {fb._lambda_private(p_node, now[0])}")
 
-    private_leaf = mk_leaf("c1", tag=hu.HeterCacheNodeTag.QPRIVATE)
-    struct_leaf = mk_leaf("a1", tag=hu.HeterCacheNodeTag.QSTRUCT)
-    pick = fb.pick([private_leaf, struct_leaf])
-    check(pick is struct_leaf,
-          f"R 高的队列叶子更贵 → 选便宜的 struct 叶子: {pick is struct_leaf}")
+    # private 无 gaps（会话无记录）→ 退 cold：λ = p0/(el+ε)
+    now[0] = 1015.0
+    bare = _leaf_chain([(1000, 1, "s_missing")], 900.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
+    lam_cold = fb._lambda_private(bare, now[0])
+    el = now[0] - bare.last_access_time
+    check(abs(lam_cold - params.p0 / (el + params.eps_s)) < 1e-9,
+          f"无历史退 cold λ=p0/(el+ε): {lam_cold}")
 
-    # β=0：纯形状定价，同形状叶子平票 → 由 id 定序，两叶价格相等
-    key_private = ov.chain_leaf_key(
-        private_leaf, floor_tokens=4096, weight=0.02, registry=None,
-        expired_of=None, weight_scale=1.0)
-    key_struct = ov.chain_leaf_key(
-        struct_leaf, floor_tokens=4096, weight=0.02, registry=None,
-        expired_of=None, weight_scale=1.0)
-    check(key_private[0] == key_struct[0] == 10.0 + 0.02 * 4096,
-          f"β=0 同形状同价：{key_private[0]} / {key_struct[0]}")
+    # struct：first_hit=900, cross=4, now=1015 → λ = 4/115
+    st_node = _leaf_chain([(1000, 1, None)], 900.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
+    st_node.reuse_cross = 4
+    fb._first_hit_of = lambda n: 900.0
+    lam_st = fb._lambda_struct(st_node, now[0])
+    check(abs(lam_st - 4.0 / (1015.0 - 900.0 + 1.0)) < 1e-9,
+          f"λ_struct = cross/(now-first+ε): {lam_st}")
+
+    # struct 从未被跨会话命中 → 退 cold
+    st_fresh = _leaf_chain([(1000, 1, None)], 900.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
+    lam_fresh = fb._lambda_struct(st_fresh, now[0])
+    el_f = now[0] - st_fresh.last_access_time
+    check(abs(lam_fresh - params.p0 / (el_f + params.eps_s)) < 1e-9,
+          f"struct 无命中退 cold: {lam_fresh}")
+
+    # cold 直呼：λ = 0.2/(el+1)
+    cold_node = _leaf_chain([(1000, 0, None)], 900.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
+    lam_c = fb._lambda_cold(cold_node, now[0])
+    el_c = now[0] - cold_node.last_access_time
+    check(abs(lam_c - 0.2 / (el_c + 1.0)) < 1e-9, f"λ_cold = p0/(el+ε): {lam_c}")
 
 
 def test_two_stage_routing():
     """pick_victim 两阶段：Stage 0 one_shot 优先 -> Stage 1 priced -> min(id) 兜底。"""
     print("[5] two-stage pick_victim routing")
     now = [1000.0]
-    g = _gate(now, window_s=1_000_000.0, retain_s=2_000_000.0, min_evicted=100)
-    params = hu.RegretGateParams(enabled=True, floor_tokens=4096, weight=0.02, beta=1.0)
-    fb = ov.PricedFallback(params, g)
+    params = hu.RegretGateParams(enabled=True)
+    fb = ov.PricedFallback(params)
     fb.use_clock(lambda: now[0])
 
     leaf = _LeafNode(_FakeId.next(), 1000, 5.0, 0, None, None,
@@ -315,69 +320,82 @@ def test_two_stage_routing():
     check((v4, s4) == (None, None), "空池返回 (None, None)")
 
 
-def test_queue_scales_one_way():
-    """S_q = clip(1 + β·R_q, 1.0, scale_max)：只放大不缩小，上限截断。"""
-    print("[6] queue_scales one-way amplification + clip")
+def test_score_ranking_and_tiebreak():
+    """Score 排序：λ 高的更贵先留；链上叶代价因子更大更受保护；
+    完全同分时按 id 稳定 tie-break。"""
+    print("[6] score ranking: lambda × cost factor + tie-break")
     now = [1000.0]
-    g = _gate(now, window_s=1_000_000.0, retain_s=2_000_000.0, min_evicted=100)
-    # struct R=0.8, private R=0.2
-    for i in range(10):
-        g.on_evict(key=6000 + i, queue="struct", span=1000)
-        g.on_evict(key=7000 + i, queue="private", span=1000)
-    for i in range(8):
-        g.on_request(key=6000 + i)
-    for i in range(2):
-        g.on_request(key=7000 + i)
+    params = hu.RegretGateParams(enabled=True)
+    fb = ov.PricedFallback(params)
+    fb.use_clock(lambda: now[0])
 
-    fb = ov.PricedFallback(g.params, g)
-    scales = fb.queue_scales()
-    check(abs(scales["private"] - 1.2) < 1e-6, f"private scale={scales['private']}")
-    check(abs(scales["struct"] - 1.8) < 1e-6, f"struct scale={scales['struct']}")
+    # 同为 cold、同 leaf_len，刚被访问（el 小）的 λ 大 → Score 大 → 保留；
+    # 闲置久的先走（深度加权 LRU）。
+    fresh = _leaf_chain([(1000, 0, None)], 995.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
+    stale = _leaf_chain([(1000, 0, None)], 5.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
+    pick = fb.pick([fresh, stale])
+    check(pick is stale, "同形状下闲置久的叶子 Score 更小，先被驱逐")
 
-    # 高后悔被 scale_max 截断：R = 8192/512 = 16 → S = min(4.0, 17.0) = 4.0
-    g2 = _gate(now, window_s=1_000_000.0, retain_s=2_000_000.0, min_evicted=100)
-    for i in range(10):
-        g2.on_evict(key=8100 + i, queue="private", span=512)
-        g2.on_request(key=8100 + i, recompute=8192)
-    fb2 = ov.PricedFallback(g2.params, g2)
-    scales2 = fb2.queue_scales()
-    check(abs(scales2["private"] - g2.params.scale_max) < 1e-6,
-          f"R=16 应截到 scale_max={g2.params.scale_max}: {scales2['private']}")
-    check(abs(scales2["struct"] - 1.0) < 1e-6, "无样本队列恒 1.0（不缩小）")
+    # 链上叶（remain>0）代价因子更大：同 el 同 cold 时，孤立叶先走
+    # （两段链首段是伪根不算 remain，用三段链才有 remain=1000）
+    lone = _leaf_chain([(1000, 0, None)], 500.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
+    deep = _leaf_chain([(1000, 0, None), (1000, 0, None), (1000, 0, None)], 498.0,
+                       tag=hu.HeterCacheNodeTag.QPRIVATE)
+    pick2 = fb.pick([lone, deep])
+    check(pick2 is lone, "同 λ 下链上叶 cost factor 更大，孤立叶先被驱逐")
+
+    # score_key 数值：单段叶 remain=0, leaf=1000 → factor = 1 + 500/16384
+    key = fb.score_key(lone, now=1000.0)
+    el = 1000.0 - lone.last_access_time
+    lam = params.p0 / (el + params.eps_s)
+    factor = 1.0 + 500.0 / params.l_cross_tokens
+    check(abs(key[0] - lam * factor) < 1e-9, f"Score = λ×factor: {key[0]} vs {lam*factor}")
+    check(key[1] == -0.0 and key[2] == lone.id, f"tie 键 (-remain, id): {key[1]}/{key[2]}")
+
+    # 完全同分的两叶（同 el 同形状同长度）→ 按 id 稳定排序
+    twin_a = _leaf_chain([(1000, 0, None)], 500.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
+    twin_b = _leaf_chain([(1000, 0, None)], 500.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
+    first, second = sorted([twin_a, twin_b], key=lambda n: n.id)
+    pick3 = fb.pick([twin_b, twin_a])
+    check(pick3 is first, "完全同分 → id 小者先驱逐")
 
 
-def test_chain_leaf_key_struct_and_floor_cap():
-    """struct 用 shared_depth 作锚与证据门；private 按 SessionState.L 裁剪 floor。"""
-    print("[7] chain_leaf_key: struct shared anchor + floor cap by session L")
+def test_gamma_protection():
+    """γ>1 对深层节点超线性保护：构造 λ 差小于 factor 差的场景，
+    γ=1 时深叶先走，γ=3 时深叶被凸保护反超（浅叶先走）。"""
+    print("[7] gamma convex protection")
     now = [1000.0]
-    # struct 队列用 shared_depth 作证据门与锚深（无共享不护，有共享护到 shared_depth）
-    st_shared = _leaf_chain([(2000, 0, None)], 10.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
-    st_shared._share = 3
-    st_unshared = _leaf_chain([(2000, 0, None)], 10.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
-    st_unshared._share = 1
-    k_sh = ov.chain_leaf_key(st_shared, floor_tokens=0, weight=0.02, queue="struct",
-                             share_of=lambda n: getattr(n, "_share", 0), share_min=2)
-    k_un = ov.chain_leaf_key(st_unshared, floor_tokens=0, weight=0.02, queue="struct",
-                             share_of=lambda n: getattr(n, "_share", 0), share_min=2)
-    check(k_sh[0] > k_un[0] and abs(k_sh[0] - (st_shared.last_access_time + 0.02 * 2000)) < 1e-6,
-          f"struct 共享模板应护到 shared_depth=2000: shared={k_sh}, unshared={k_un}")
+    params = hu.RegretGateParams(enabled=True, gamma=1.0)
+    fb = ov.PricedFallback(params)
+    fb.use_clock(lambda: now[0])
 
-    # private 按 SessionState.L 裁剪 floor_q
-    reg = hu.SessionRegistry(now=lambda: now[0])
-    reg.touch("s_short", rid="r1", prompt_len=3000)
-    reg.touch("s_short", rid="r2", prompt_len=3000)  # len(gaps)=1
-    pv_leaf = _leaf_chain([(1000, 0, "s_short"), (1000, 0, "s_short")], 10.0,
-                          tag=hu.HeterCacheNodeTag.QPRIVATE)
-    k_cap = ov.chain_leaf_key(pv_leaf, floor_tokens=4096, weight=0.02, queue="private",
-                              registry=reg, min_gaps=1, cap_floor_by_session_L=True)
-    # _leaf_chain 2 节点中首节点为伪根 (parent=None)，故 remain=0，eff_floor=min(4096, 3000)=3000 -> penalty=60.0
-    check(abs(k_cap[0] - (pv_leaf.last_access_time + 0.02 * 3000)) < 1e-6,
-          f"state.L=3000 应裁剪 floor 4096→3000: got {k_cap}")
+    # 数值设计（纯 cold 场景，λ=p0/(el+ε)）：
+    #   浅叶 el=8  → λ=0.2/9 ≈ 0.0222，factor=1+500/16384≈1.0305
+    #   深叶 el=9  → λ=0.2/10 = 0.0200，remain=1000 → factor=1+1500/16384≈1.0916
+    # （_leaf_chain 首段是伪根不算 remain，深叶用三段链才有 remain=1000）
+    # γ=1: S浅=0.0229 > S深=0.0218 → 深叶先走；
+    # γ=3: S浅=0.0243 < S深=0.0260 → 浅叶先走（深叶受凸保护）。
+    hot_shallow = _leaf_chain([(1000, 0, None)], 991.0,
+                              tag=hu.HeterCacheNodeTag.QPRIVATE)   # el≈8
+    cold_deep = _leaf_chain([(1000, 0, None), (1000, 0, None), (1000, 0, None)],
+                            988.0, tag=hu.HeterCacheNodeTag.QPRIVATE)  # el≈9, remain=1000
+
+    pick1 = fb.pick([hot_shallow, cold_deep])
+    check(pick1 is cold_deep, "γ=1：λ 主导，闲置更久的深叶先走")
+
+    params_hi = hu.RegretGateParams(enabled=True, gamma=3.0)
+    fb_hi = ov.PricedFallback(params_hi)
+    fb_hi.use_clock(lambda: now[0])
+    s_shallow = fb_hi.score_key(hot_shallow, now=1000.0)
+    s_deep = fb_hi.score_key(cold_deep, now=1000.0)
+    check(s_deep[0] > s_shallow[0], f"γ=3：深叶保护反超（{s_deep[0]:.3g} > {s_shallow[0]:.3g}）")
+    pick2 = fb_hi.pick([hot_shallow, cold_deep])
+    check(pick2 is hot_shallow, "γ=3：热浅叶被牺牲，冷深叶受凸保护")
 
 
-def test_tail_regret_timescale_and_purified_stage0():
-    """HeterCache-TTFT 三项核心：Tail-Regret 过滤、连续时间尺度归一化、Purified Stage 0。"""
-    print("[8] Tail-Regret + time_scale_align + Purified Stage 0")
+def test_tail_regret_and_purified_stage0():
+    """Tail-Regret 观测过滤 + Purified Stage 0（定价换血后 Stage 0 语义不变）。"""
+    print("[8] Tail-Regret(观测) + Purified Stage 0")
     hu.SessionRegistry.reset_global()
     now = [1000.0]
 
@@ -390,58 +408,7 @@ def test_tail_regret_timescale_and_purified_stage0():
     g.on_request(key=9002, recompute=8192)   # 大重算 -> 记 8192 / 1024 = 8.0
     check(abs(g.r("private") - 8.0) < 1e-6, f"recompute=8192 应记 8.0, got {g.r('private')}")
 
-    # 2) time_scale_align: eff_lat = now - (tau_ref/tau_n) * elapsed
-    params = hu.RegretGateParams(enabled=True, time_scale_align=True)
-    fb = ov.PricedFallback(params, g, share_of=lambda n: getattr(n, "_share", 0))
-    fb.use_clock(lambda: now[0])
-    reg = hu.SessionRegistry(now=lambda: now[0])
-    fb.bind_registry(reg)
-
-    # private: tau = clip(median(gaps), 7.5, 360)。tau=30s 的会话闲置 1×tau
-    # 应比无缩放 struct（tau=tau_ref=120s）同样闲置时长等效更旧。
-    reg.promote_private("sp", gap_s=30.0)   # gap 只从 Ghost 路径传入；这里直接构造样本
-    p_node = _leaf_chain([(1000, 1, "sp")], now[0] - 30.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
-    s_node = _leaf_chain([(1000, 1, "ss")], now[0] - 15.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
-    check(fb._effective_lat(p_node, "private", now[0]) < fb._effective_lat(s_node, "struct", now[0]),
-          "private (tau=30s) 应比 struct (tau=tau_ref 不缩放) 等效更旧")
-    # _leaf_chain 每段 +1s，elapsed 以节点真实 lat 为准
-    el_p = now[0] - p_node.last_access_time
-    eff_p = fb._effective_lat(p_node, "private", now[0])
-    check(abs(eff_p - (now[0] - (120.0 / 30.0) * el_p)) < 1e-9,
-          f"private eff_lat 公式 now-(120/30)*elapsed: {eff_p}")
-
-    # 无样本不缩放：已晋升但无 gaps（缓存内命中路径 promote_private 不传 gap）→ tau=tau_ref
-    reg.promote_private("sn")               # gap_s=None 不记 gap
-    bare = _leaf_chain([(1000, 1, "sn")], now[0] - 30.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
-    check(fb._effective_lat(bare, "private", now[0]) == bare.last_access_time,
-          "无 gaps 样本 private 不缩放（tau=tau_ref）")
-
-    # private tau 下 clip：gaps 中位数 1.0 < tau_private_min_s=7.5 → 按 7.5 计
-    reg.promote_private("sx", gap_s=1.0)
-    clip_node = _leaf_chain([(1000, 1, "sx")], now[0] - 15.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
-    el_c = now[0] - clip_node.last_access_time
-    eff_c = fb._effective_lat(clip_node, "private", now[0])
-    check(abs(eff_c - (now[0] - (120.0 / 7.5) * el_c)) < 1e-9,
-          f"private tau 应 clip 到 7.5: {eff_c}")
-
-    # struct: share>0 时 tau = tau_ref * min(4.0, 1+ln(1+share))
-    hot = _leaf_chain([(1000, 1, "sh")], now[0] - 60.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
-    hot._share = 3
-    tau_hot = 120.0 * min(4.0, 1.0 + math.log1p(3))
-    el_h = now[0] - hot.last_access_time
-    eff_h = fb._effective_lat(hot, "struct", now[0])
-    check(abs(eff_h - (now[0] - (120.0 / tau_hot) * el_h)) < 1e-9,
-          f"struct share=3 对数加成 tau={tau_hot}: {eff_h}")
-
-    # struct 加成上限 struct_share_scale_max=4.0（默认即生效）：share=100 → tau=480
-    huge = _leaf_chain([(1000, 1, "sx2")], now[0] - 60.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
-    huge._share = 100
-    el_x = now[0] - huge.last_access_time
-    eff_x = fb._effective_lat(huge, "struct", now[0])
-    check(abs(eff_x - (now[0] - (120.0 / 480.0) * el_x)) < 1e-9,
-          f"struct 加成应 clip 到 4.0x (tau=480): {eff_x}")
-
-    # 3) Purified Stage 0: 未复用 QTRANS 立即 one-shot（无豁免期）；
+    # 2) Purified Stage 0: 未复用 QTRANS 立即 one-shot（无豁免期）；
     #    复用过（reuse_count / reuse_cross）或已升 QSTRUCT/QPRIVATE 的不进带。
     st = ep.HeterCacheStrategy(now=lambda: now[0])
     st.use_clock(lambda: now[0])
@@ -467,11 +434,11 @@ if __name__ == "__main__":
     test_r_and_window()
     test_overwrite_and_retention()
     test_param_validation()
-    test_priced_fallback_beta_weighting()
+    test_lambda_estimates()
     test_two_stage_routing()
-    test_queue_scales_one_way()
-    test_chain_leaf_key_struct_and_floor_cap()
-    test_tail_regret_timescale_and_purified_stage0()
+    test_score_ranking_and_tiebreak()
+    test_gamma_protection()
+    test_tail_regret_and_purified_stage0()
     if FAILS:
         print(f"\n{len(FAILS)} FAILED")
         sys.exit(1)

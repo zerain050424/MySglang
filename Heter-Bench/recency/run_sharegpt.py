@@ -63,12 +63,8 @@ TASK_CONFIG: Dict[str, Any] = {
 ARM_EXTRA_CONFIG: Dict[str, Dict[str, Any]] = {
     "heter_cache": {
         "policy_config": {"share": {"ghost_ratio": 2.0}},
-        "regret_gate": {
-            "cap_floor_by_session_L": True,
-            "hazard_release": True,
-            "hazard_release_floor": 0.5,
-            "hazard_release_ever": True,
-        },
+        # Stage 1 定价已是 recost-density（λ×重算代价密度），无需历史口径的
+        # regret_gate 定价参数；p0/eps_s/l_cross_tokens/gamma 走默认值。
     },
 }
 

@@ -1,7 +1,7 @@
-"""滑窗尾重算后悔率追踪：R_q = regret_sum / evicted_sum，供 Stage 1 定价放大与观测。
+"""滑窗尾重算后悔率追踪：R_q = regret_sum / evicted_sum，纯观测面。
 
-弃权裁决（abstain/cheapest/sampled）已随 VD 仲裁整体删除；本模块只保留
-数据面：stamp 登记、断点页 join、滑窗后悔率 R_q 与观测统计。
+历史上一度反馈进 Stage 1 定价（S_q 单向放大），已随链形定价整体删除；
+现在只供观测与报告。
 """
 
 from __future__ import annotations
