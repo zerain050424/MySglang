@@ -256,13 +256,13 @@ def test_lambda_estimates():
     check(fb._lambda_private(p_node, now[0]) == 0.0,
           f"el>全部历史间隔 → λ=0, got {fb._lambda_private(p_node, now[0])}")
 
-    # private 无 gaps（会话无记录）→ 退 cold：λ = p0/(el+ε)
+    # private 无 gaps（会话无记录）→ 退 cold：λ = p0/(cold_gap_s+el+ε)
     now[0] = 1015.0
     bare = _leaf_chain([(1000, 1, "s_missing")], 900.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
     lam_cold = fb._lambda_private(bare, now[0])
     el = now[0] - bare.last_access_time
-    check(abs(lam_cold - params.p0 / (el + params.eps_s)) < 1e-9,
-          f"无历史退 cold λ=p0/(el+ε): {lam_cold}")
+    check(abs(lam_cold - params.p0 / (params.cold_gap_s + el + params.eps_s)) < 1e-9,
+          f"无历史退 cold λ=p0/(cold_gap_s+el+ε): {lam_cold}")
 
     # struct：first_hit=900, cross=4, now=1015 → λ = 4/115
     st_node = _leaf_chain([(1000, 1, None)], 900.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
@@ -276,14 +276,15 @@ def test_lambda_estimates():
     st_fresh = _leaf_chain([(1000, 1, None)], 900.0, tag=hu.HeterCacheNodeTag.QSTRUCT)
     lam_fresh = fb._lambda_struct(st_fresh, now[0])
     el_f = now[0] - st_fresh.last_access_time
-    check(abs(lam_fresh - params.p0 / (el_f + params.eps_s)) < 1e-9,
+    check(abs(lam_fresh - params.p0 / (params.cold_gap_s + el_f + params.eps_s)) < 1e-9,
           f"struct 无命中退 cold: {lam_fresh}")
 
-    # cold 直呼：λ = 0.2/(el+1)
+    # cold 直呼：λ = p0/(cold_gap_s + el + ε)
     cold_node = _leaf_chain([(1000, 0, None)], 900.0, tag=hu.HeterCacheNodeTag.QPRIVATE)
     lam_c = fb._lambda_cold(cold_node, now[0])
     el_c = now[0] - cold_node.last_access_time
-    check(abs(lam_c - 0.2 / (el_c + 1.0)) < 1e-9, f"λ_cold = p0/(el+ε): {lam_c}")
+    check(abs(lam_c - 0.2 / (params.cold_gap_s + el_c + 1.0)) < 1e-9,
+          f"λ_cold = p0/(cold_gap_s+el+ε): {lam_c}")
 
 
 def test_two_stage_routing():
@@ -347,7 +348,7 @@ def test_score_ranking_and_tiebreak():
     # score_key 数值：单段叶 remain=0, leaf=1000 → factor = 1 + 500/16384
     key = fb.score_key(lone, now=1000.0)
     el = 1000.0 - lone.last_access_time
-    lam = params.p0 / (el + params.eps_s)
+    lam = params.p0 / (params.cold_gap_s + el + params.eps_s)
     factor = 1.0 + 500.0 / params.l_cross_tokens
     check(abs(key[0] - lam * factor) < 1e-9, f"Score = λ×factor: {key[0]} vs {lam*factor}")
     check(key[1] == -0.0 and key[2] == lone.id, f"tie 键 (-remain, id): {key[1]}/{key[2]}")
@@ -369,12 +370,12 @@ def test_gamma_protection():
     fb = ov.PricedFallback(params)
     fb.use_clock(lambda: now[0])
 
-    # 数值设计（纯 cold 场景，λ=p0/(el+ε)）：
-    #   浅叶 el=8  → λ=0.2/9 ≈ 0.0222，factor=1+500/16384≈1.0305
-    #   深叶 el=9  → λ=0.2/10 = 0.0200，remain=1000 → factor=1+1500/16384≈1.0916
+    # 数值设计（纯 cold 场景，λ=p0/(cold_gap_s+el+ε)）：
+    #   浅叶 el=8   → λ=0.2/129 ≈ 0.00155，factor=1+500/16384≈1.0305
+    #   深叶 el=9   → λ=0.2/130 ≈ 0.00154，remain=1000 → factor=1+1500/16384≈1.0916
     # （_leaf_chain 首段是伪根不算 remain，深叶用三段链才有 remain=1000）
-    # γ=1: S浅=0.0229 > S深=0.0218 → 深叶先走；
-    # γ=3: S浅=0.0243 < S深=0.0260 → 浅叶先走（深叶受凸保护）。
+    # γ=1: S浅=0.0016 > S深=0.0015 → 深叶先走；factor 差 6% > λ 差 0.8%。
+    # γ=3: S浅=0.0017 < S深=0.0018 → 浅叶先走（深叶受凸保护）。
     hot_shallow = _leaf_chain([(1000, 0, None)], 991.0,
                               tag=hu.HeterCacheNodeTag.QPRIVATE)   # el≈8
     cold_deep = _leaf_chain([(1000, 0, None), (1000, 0, None), (1000, 0, None)],
