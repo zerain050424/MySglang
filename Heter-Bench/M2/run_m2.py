@@ -59,6 +59,19 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    # mooncake 紧 cap + 中速档：d160 快速档（250k tok/s）下 TTFT P90 的
+    # 96% 是排队 wait（3330ms），重算仅 128ms——策略差异被排队稀释
+    # （run_sharegpt.py 注释里废弃 d160 档的同一根因）。cap 4M->1M 拉开
+    # 命中率差距，prefill 25k 把重算占比放大约 10 倍。
+    "mooncake_tight": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 1_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 25_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
     # LMCache agentic 工业 trace（timestamp 单位混乱已用 pre_gap 累加重建，*_norm）。
     # swebench：665 会话×p50 38 轮×L p50=25k，footprint 24.5M tok——cap 取 16%
     # 强制 LRU 在同一会话的轮与轮之间挤出自身前缀（级联删除最暴露的场景）。
