@@ -66,6 +66,10 @@ ARM_EXTRA_CONFIG: Dict[str, Dict[str, Any]] = {
         # Stage 1 定价已是 recost-density（λ×重算代价密度），无需历史口径的
         # regret_gate 定价参数；p0/eps_s/l_cross_tokens/gamma 走默认值。
     },
+    # TLRU 阈值口径与 run_m2 对齐（月cake/bailian 基线同值）。
+    "tlru": {
+        "policy_config": {"threshold": 2048, "next_prompt_estimate": 256},
+    },
 }
 
 DEFAULT_RECORDS_DIR = "Heter-Bench/recency/result/sharegpt_p8k3_d40"
@@ -146,23 +150,44 @@ def _run_arm(arm: str, records_dir: str, p: Dict[str, Any]) -> Tuple[str, float,
         attn_cross_tokens=p["attn_cross_tokens"],
     )
     extra = ARM_EXTRA_CONFIG.get(arm, {})
-    cfg = SimConfig(
-        capacity=p["capacity"],
-        page_size=p["page_size"],
-        eviction_policy=arm,
-        policy_config=extra.get("policy_config"),
-        regret_gate=extra.get("regret_gate"),
-        seed=p["seed"],
-        oversize="skip",
-    )
+
+    def make_cfg(eviction_policy: str, policy_config=None, opt_use_map=None) -> "SimConfig":
+        return SimConfig(
+            capacity=p["capacity"],
+            page_size=p["page_size"],
+            eviction_policy=eviction_policy,
+            policy_config=policy_config,
+            regret_gate=extra.get("regret_gate"),
+            opt_use_map=opt_use_map,
+            seed=p["seed"],
+            oversize="skip",
+        )
+
+    def run_once(cfg: "SimConfig") -> "SimResult":
+        return Simulator(cfg).run_engine(
+            sessions,
+            [spec],
+            scheduler=EngineConfig(schedule_policy="fcfs", max_prefill_tokens=p["max_prefill_tokens"]),
+            service=svc,
+        )
 
     t0 = time.monotonic()
-    res = Simulator(cfg).run_engine(
-        sessions,
-        [spec],
-        scheduler=EngineConfig(schedule_policy="fcfs", max_prefill_tokens=p["max_prefill_tokens"]),
-        service=svc,
-    )
+    if arm == "opt":
+        # 离线 Belady 上界：LRU 种子时间轴 + use_map 固定点迭代（与 run_m2 同流程）。
+        import tempfile
+
+        from sim.analysis.opt_map import use_map_from_run, write_use_map
+
+        res = run_once(make_cfg("lru"))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            map_path = str(pathlib.Path(tmpdir) / "use_map.json")
+            for it in range(p["opt_iters"]):
+                umap = use_map_from_run(res, sessions, page_size=p["page_size"])
+                write_use_map(map_path, umap)
+                res = run_once(make_cfg("opt", opt_use_map=map_path))
+    else:
+        policy_config = extra.get("policy_config")
+        res = run_once(make_cfg(arm, policy_config=policy_config))
     elapsed = time.monotonic() - t0
 
     _dump_records(res, rec_path)
@@ -224,6 +249,8 @@ def main() -> None:
     parser.add_argument("--decode-tokens-per-s", type=float, default=40.0)
     parser.add_argument("--attn-cross-tokens", type=float, default=16_384.0)
     parser.add_argument("--max-prefill-tokens", type=int, default=16_384)
+    parser.add_argument("--opt-iters", type=int, default=3,
+                        help="OPT 固定点迭代轮数（仅 --arms opt 生效）")
     parser.add_argument("--records-dir", type=pathlib.Path, default=pathlib.Path(DEFAULT_RECORDS_DIR))
     parser.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path(DEFAULT_OUT_DIR))
     parser.add_argument("--resume", action="store_true")
@@ -246,6 +273,7 @@ def main() -> None:
         "decode_tokens_per_s": args.decode_tokens_per_s,
         "attn_cross_tokens": args.attn_cross_tokens,
         "max_prefill_tokens": args.max_prefill_tokens,
+        "opt_iters": args.opt_iters,
         "resume": args.resume,
     }
 
