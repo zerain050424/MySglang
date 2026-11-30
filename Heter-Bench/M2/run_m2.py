@@ -56,6 +56,19 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "max_prefill_tokens": 131_072,
         "policy_config": {"regret_gate": {"gamma": 1.5}},
     },
+    # p0 校准档：cap 6-8M 下 heter 反超 LRU（-0.25pp@8M），根因是
+    # lambda_cold = p0/(el+eps) 的 p0=0.2 先验错杀单轮回访内容（mooncake
+    # 单轮会话实际回访率高于 sharegpt 口径的 20%）。p0=0.35 修这个错杀。
+    "mooncake_cap6m_p035": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 6_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+        "policy_config": {"regret_gate": {"p0": 0.35}},
+    },
     "mooncake_cap6m": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
         "cap": 6_000_000,
