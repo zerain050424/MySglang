@@ -228,6 +228,26 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    "mooncake_gx2_cap7m_fs05": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 7_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
+    # floor 半档：lam_floor_s=240（floor=p0/241，为默认 floor 的一半）
+    "mooncake_gx2_cap7m_fs05": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 7_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+        "policy_config": {"regret_gate": {"lam_floor_s": 240.0}},
+    },
     "mooncake_gx4": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx4.jsonl",
         "cap": 4_000_000,

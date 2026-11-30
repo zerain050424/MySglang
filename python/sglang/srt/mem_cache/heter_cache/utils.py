@@ -302,6 +302,10 @@ class RegretGateParams:
     # 单轮内容会压倒 lambda_priv 保护中的深会话（gx2_cap7m 下 Turn8+ -16.8pp
     # 的根源）。
     cold_gap_s: float = 120.0
+    # 判死 λ 地板的尺度（秒）：λ_floor = p0/(lam_floor_s + eps)。
+    # None = 跟随 cold_gap_s（判死退到 cold 档）；显式设置可独立调档——
+    # floor 高 = 判死会话保留更多（gp/P90 受益、P99 受损）。
+    lam_floor_s: float | None = None
     eps_s: float = 1.0
     l_cross_tokens: float = 16384.0
     gamma: float = 1.0
@@ -329,6 +333,10 @@ class RegretGateParams:
         if not (0.0 < self.p0 <= 1.0):
             raise ValueError(
                 f"regret_gate.p0 must be in (0.0, 1.0], got {self.p0}"
+            )
+        if self.lam_floor_s is not None and self.lam_floor_s < 0:
+            raise ValueError(
+                f"regret_gate.lam_floor_s must be >= 0, got {self.lam_floor_s}"
             )
         if self.cold_gap_s < 0:
             raise ValueError(

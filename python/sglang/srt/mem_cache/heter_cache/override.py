@@ -127,7 +127,12 @@ class PricedFallback:
         # 而回访恰在边界之后到达（gx2 均匀 gap 下 Turn8+ -16.8pp 的机制）。
         # 判死语义应是「退到 cold 档」：比 cold 略受歧视（cost 因子仍在），
         # 但不再零成本处决。
-        lam_floor = self.params.p0 / (self.params.cold_gap_s + self.params.eps_s)
+        floor_s = (
+            self.params.cold_gap_s
+            if self.params.lam_floor_s is None
+            else self.params.lam_floor_s
+        )
+        lam_floor = self.params.p0 / (floor_s + self.params.eps_s)
         return max(lam, lam_floor)
 
     def _lambda_struct(self, node, now: float) -> float:
