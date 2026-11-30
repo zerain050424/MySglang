@@ -71,6 +71,28 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    # swebench 紧 cap 档：trace 近乎串行（峰值并发驻留仅 ~103k tok），
+    # cap=4M 下 LRU 零淘汰压力（四臂无差异）；cap 压到单会话驻留量级后，
+    # LRU 在单会话 50 轮迭代内部经全链命中刷新 + id tie-break 挖链头，
+    # 整链断裂——单会话内部的级联删除形态。
+    "swebench_cap64k": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "lmcache_swebench_blksz_16_norm.jsonl",
+        "cap": 64_000,
+        "page_size": 16,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
+    "swebench_cap250k": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "lmcache_swebench_blksz_16_norm.jsonl",
+        "cap": 250_000,
+        "page_size": 16,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
     "gaia": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "lmcache_gaia_blksz_16_norm.jsonl",
         "cap": 500_000,
