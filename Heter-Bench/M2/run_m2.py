@@ -44,6 +44,18 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
     # cap 上扫（Δhit 随 cap 增大：2M=1.20pp、3M=2.12pp、4M=2.87pp）——
     # 容量越松 heter 越有余裕用 lambda 定价选择性保深轮次，LRU 则无差别
     # 保最近（单轮内容占池）。找 Δhit 峰值与 wait 反馈的乘积最大点。
+    # γ 凸放大档：γ>1 对深层链节点超线性保护，直接打击 P99（深轮次长间隔
+    # 整链重算是 P99 的构成主体）。policy_config 经 _run_arm_worker 透传。
+    "mooncake_g15": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 4_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+        "policy_config": {"regret_gate": {"gamma": 1.5}},
+    },
     "mooncake_cap6m": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
         "cap": 6_000_000,
@@ -358,6 +370,7 @@ def _run_arm_worker(
             sessions,
             ds_cfg,
             eviction_policy=arm,
+            policy_config=ds_cfg.get("policy_config"),
             seed=seed,
             progress_label=f"{ds_name:8s} | {arm:14s}",
             total_reqs=total_reqs,
