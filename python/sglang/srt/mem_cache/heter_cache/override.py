@@ -163,11 +163,9 @@ class PricedFallback:
         self.picks = 0
 
     def use_clock(self, now) -> None:
-        """接管时间源（用于时间尺度归一化计算 elapsed = now - last_access_time）。"""
         self._now = now
 
     def bind_registry(self, registry) -> None:
-        """接会话账本。"""
         self._registry = registry
 
     def queue_scales(self) -> Dict[str, float]:
@@ -187,10 +185,9 @@ class PricedFallback:
 
     def _effective_lat(self, node, queue: str, now: float) -> float:
         """连续时间尺度近期性：闲置时长按队列特征周期归一化到基准尺度 tau_ref。
-
-        - ``private``：τ(n) = clip(median(会话实测轮间隔 gaps), tau_private_min,
+        - private：τ(n) = clip(median(会话实测轮间隔 gaps), tau_private_min,
           tau_private_max)，|gaps| >= 1 即生效，无样本回退 tau_ref；
-        - ``struct``：τ(n) = tau_ref · min(struct_share_scale_max, 1 + ln(1+share))，
+        - struct：τ(n) = tau_ref · min(struct_share_scale_max, 1 + ln(1+share))，
           共享度越高时间尺度越长（热模板被更宽容地对待）。
         """
         raw_lat = float(node.last_access_time)
@@ -217,13 +214,11 @@ class PricedFallback:
 
     def _hazard_scale(self, node, queue: str) -> float:
         """会话回访风险的罚项调制，仅 private 队列，两种模式：
-
-        - ``hazard_release``（分级释放）：φ = S(el)，即会话自身 gaps 的经验
+        - hazard_release（分级释放）：φ = S(el)，即会话自身 gaps 的经验
           生存函数直接乘进罚项——会话刚活跃（el 小于最小间隔）→ φ=1 全额
           保护；elapsed 超过历史最大轮间隔 → φ=0 罚项归零（比硬性
           session_life 过期更早、更平滑地放走死链）。
-        - ``hazard_kappa``（放大）：φ = 1 + κ·S(el)，单向放大。
-        - 两者都关 / 无 gaps 样本 / 无会话 → φ=1（基线行为）。
+        - hazard_kappa（放大）：φ = 1 + κ·S(el)，单向放大。
         """
         release = bool(getattr(self.params, "hazard_release", False))
         kappa = float(getattr(self.params, "hazard_kappa", 0.0) or 0.0)
@@ -256,7 +251,7 @@ class PricedFallback:
         return 1.0 + kappa * surv
 
     def pick(self, leaves, registry=None) -> Optional["TreeNode"]:
-        """全树叶子按时间尺度近期性 + 尾延迟后悔放大链形定价取最便宜；空池弃权。"""
+        """全树叶子按时间尺度近期性 + 尾延迟后悔放大定价取最低权值的叶子节点;"""
         if registry is not None:
             self._registry = registry
         pool = [node for node in (leaves or ())]

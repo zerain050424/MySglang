@@ -1,0 +1,7 @@
+{
+  "dataset": "sharegpt",
+  "arm": "heter_cache",
+  "hit_rate_pct": 67.0115,
+  "requests": 107682,
+  "elapsed_s": 2319.94
+}

@@ -1,0 +1,7 @@
+{
+  "dataset": "sharegpt",
+  "arm": "s3_fifo",
+  "hit_rate_pct": 57.97,
+  "requests": 107682,
+  "elapsed_s": 132.26
+}

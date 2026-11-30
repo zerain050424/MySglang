@@ -38,6 +38,18 @@
 | **Mooncake** | `4,000,000` | `512` | `250,000` | `160.0` | `16,384` |
 | **Bailian** | `1,500,000` | `16` | `100,000` | `160.0` | `16,384` |
 
+- **复现命令**（8 臂 `lru,fifo,slru,lfu,s3_fifo,tlru,heter_cache,opt`，Bailian 无 `opt` 落盘）：
+  ```bash
+  OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \
+  PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 PATH=/root/miniconda3/bin:$PATH \
+  /root/miniconda3/bin/python3 Heter-Bench/M2/run_m2.py \
+    --datasets mooncake,bailian \
+    --arms lru,fifo,slru,lfu,s3_fifo,tlru,heter_cache,opt \
+    --workers 4 --seed 0 --max-requests -1 --opt-iters 3 --resume \
+    --records-dir /root/autodl-tmp/s3_heter_eval/quad_m2_d160 \
+    --out-dir /root/autodl-tmp/s3_heter_eval/quad_m2_d160_report
+  ```
+
 ### 2. 当前最优 `heter_cache` 实验配置（`run10_quad` / `f05_ever_g2`）
 > 注：`utils.py` 中新增调优旋钮保持 **opt-in 默认关**（默认配置 `policy_config={}` 对应 `base_quad`：Mooncake `28.30%` / P90 `3142.3ms`；Bailian `41.43%` / P90 `55.1ms`）。以下为写入 `quad_m2_d160` 基线的实测最优配置：
 
@@ -54,6 +66,21 @@
   }
 }
 ```
+
+### 3. ShareGPT 闭环基线配置（`recency/sharegpt_p8k3_d40`）
+> 驱动脚本：[run_sharegpt.py](file:///home/rain/MySglang/Heter-Bench/recency/run_sharegpt.py)。与 M2 的本质差异：ShareGPT session_data **无轮级时间戳**，必须**闭环合成到达**（`run_engine` + `TaskSpec`），不能用开环 `run_engine_open_loop`；其余口径（quad 代价模型、FCFS、`seed=0`、`oversize="skip"`）与 `quad_m2_d160` 对齐。
+
+- **数据**：`TaskData/SharedGPT-multi-turn/Qwen2.5-7B-Instruct/ShareGPT_cleaned_valid_deduplicated_session_data.jsonl`（原始 57,519 会话 / 197,449 请求；`min_turns=5` 过滤后 **15,318 会话 / 107,682 请求**）。`.nosys` 变体只对 `heter_cache` 分类有意义，纯淘汰策略对比直接用原始文件。
+- **到达模型（chat 类型历史口径，恢复自 `b19d1e7^` 的 exp3 配置）**：首轮到达为 Poisson 过程（指数间隔 `expovariate(λ)`），`λ = 会话数 / 12000s`；轮间空窗 `lognormal(μ=4.15, σ=0.971)`，闭环 `due = finish + gap`；`TaskSpec(seed=42, task_id=2)`（shuffle 种子 = `seed + task_id` = 44），仿真 `seed=0`。
+- **容量推导**：`capacity = 1,000,000` tokens 占 ShareGPT 唯一工作集 51.9M tokens 的 `1.9%`，对齐 `quad_m2_d160` 两数据集的容量/唯一工作集比例档（Mooncake `2.1%`、Bailian `1.5%`）；历史 exp3 cell 的 `198,000` 对全量仅 `0.15%`，过紧。
+- **服务模型**：`prefill_tokens_per_s = 8,319.6`、`decode_tokens_per_s = 40.0`、`prefill_base_s = 0`、`attn_cross_tokens = 16,384`、`max_prefill_tokens = 16,384`（exp3 慢速标定）。注：`prefill=100k / decode=160 / max_prefill=131,072` 的 d160 档在本数据集上 wait 三臂无分叉（均为引擎步进地板 3.1ms）、TTFT 区分度不足，已废弃。
+- **闭环口径耦合警告**：闭环中后继轮到达时刻依赖前轮完成时刻，**命中率随服务模型漂移**（d160 → p8k3_d40：`lru` `82.73→81.15`、`s3_fifo` `60.14→57.97`、`lfu` `7.58→17.94`）。跨口径命中率不可直接比较，仅同口径内臂间对比有效。
+- **复现命令**（脚本默认值即此口径）：
+  ```bash
+  OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \
+  PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 \
+  /root/miniconda3/bin/python3 Heter-Bench/recency/run_sharegpt.py --arms lru,lfu,s3_fifo --workers 3 --resume
+  ```
 
 ---
 
@@ -110,7 +137,50 @@
 | `s3_fifo` | `40.79%` | `6.7ms` | `57.1ms` | `242.0ms` | **`1.41%`** | `98.51%` | `99.94%` |
 | **`heter_cache` (`run10_quad`)** | **`42.34%`** | **`6.7ms`** | **`52.1ms`** | **`211.3ms`** | `2.09%` | **`98.96%`** | **`99.97%`** |
 
-- **核心结论**：`heter_cache` 在 Mooncake 与 Bailian 两套工业生产 Trace 上，**Hit%、TTFT P50/P90/P99 与 Goodput 全面居在线策略第一**（Mooncake 领先 `s3_fifo` `+0.28pp` / `-199.5ms` P90；Bailian 领先 `s3_fifo` `+1.55pp` / `-30.7ms` P99，领先 `lru` `+5.93pp` / `-18.8%` P90）。
+- **核心结论（FCFS）**：`heter_cache` 在 Mooncake 与 Bailian 两套工业生产 Trace 上，**Hit%、TTFT P50/P90/P99 与 Goodput 全面居在线策略第一**（Mooncake 领先 `s3_fifo` `+0.28pp` / `-199.5ms` P90；Bailian 领先 `s3_fifo` `+1.55pp` / `-30.7ms` P99，领先 `lru` `+5.93pp` / `-18.8%` P90）。
+
+### 3. LPM 调度对照（`quad_m2_d160_lpm`，7 个在线臂，零副作用只读 LPM 修复 `ece2780`）
+
+> 完整数据与图表目录：[Heter-Bench/M2/result/quad_m2_d160_lpm/](file:///home/rain/MySglang/Heter-Bench/M2/result/quad_m2_d160_lpm/REPORT.md)（含 `m2_summary.json`、`m2_buckets.json` 及 `figures/{ttft_compare,hit_rate_freq,hit_rate_zoom,hit_rate_by_turn}.{png,pdf}`；对齐真实 SGLang `len(waiting) > 128` 退回 FCFS 护栏）。
+
+#### Mooncake（LPM 7/7 在线臂）
+
+| Arm | Hit% | TTFT P50 | TTFT P90 | TTFT P99 | WCL | Goodput@1s | Goodput@2s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `fifo` | `26.23%` | `80.6ms` | `2500.3ms` | `6162.7ms` | `0.07%` | `71.66%` | `85.90%` |
+| `lru` | `26.35%` | `78.8ms` | `2493.6ms` | `6171.5ms` | `0.07%` | `71.72%` | `85.96%` |
+| `tlru` | `26.66%` | `76.6ms` | `2468.4ms` | `6113.7ms` | `0.07%` | `71.72%` | `86.09%` |
+| `slru` | `26.75%` | `74.4ms` | `2482.1ms` | `6096.3ms` | `0.04%` | `72.06%` | `86.26%` |
+| `lfu` | `27.02%` | `70.8ms` | `2464.1ms` | `6089.7ms` | `0.04%` | `72.31%` | `86.48%` |
+| `s3_fifo` | `28.63%` | `60.6ms` | `2412.4ms` | `5965.0ms` | **`0.04%`** | `73.02%` | `86.97%` |
+| **`heter_cache` (`run10_quad`)** | **`28.81%`** | **`54.8ms`** | **`2282.0ms`** | **`5847.3ms`** | `0.06%` | **`73.96%`** | **`87.66%`** |
+
+#### Bailian（LPM 7/7 在线臂）
+
+| Arm | Hit% | TTFT P50 | TTFT P90 | TTFT P99 | WCL | Goodput@200ms | Goodput@1s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `tlru` | `32.47%` | `8.2ms` | `58.7ms` | `280.0ms` | `23.93%` | `98.22%` | `99.75%` |
+| `fifo` | `36.41%` | `7.1ms` | `64.2ms` | `316.0ms` | `5.02%` | `97.97%` | `99.70%` |
+| `lru` | `36.41%` | `7.1ms` | `64.3ms` | `316.1ms` | `4.91%` | `97.96%` | `99.71%` |
+| `slru` | `37.74%` | `6.9ms` | `64.5ms` | `315.9ms` | `1.60%` | `97.97%` | `99.71%` |
+| `lfu` | `37.82%` | `6.9ms` | `64.5ms` | `315.1ms` | `1.60%` | `97.97%` | `99.71%` |
+| `s3_fifo` | `40.79%` | `6.7ms` | `57.1ms` | `242.0ms` | **`1.41%`** | `98.51%` | `99.94%` |
+| **`heter_cache` (`run10_quad`)** | **`42.35%`** | **`6.7ms`** | **`52.2ms`** | **`211.6ms`** | `2.09%` | **`98.86%`** | **`99.97%`** |
+
+- **核心结论（LPM vs FCFS）**：在有排队波峰的 Mooncake 上，LPM 与 `HeterCache` 高度正交协同——`heter_cache` 的 TTFT P50 从 `787.3ms → 54.8ms`（14.4× 改善）、P90 从 `3067.2ms → 2282.0ms`（快于 `s3_fifo` `-130.4ms`、甚至超过 `OPT + FCFS` 的 `2303.0ms`）；在低排队的 Bailian 上 LPM 与 FCFS 完全一致，`heter_cache` 在两套工业 Trace 全部 7 臂中稳居 Hit%、TTFT P50/P90/P99 与 Goodput 第 1。
+
+### 4. ShareGPT 三臂基线（`recency/sharegpt_p8k3_d40`，闭环，`lru/lfu/s3_fifo`）
+
+> 完整数据：[Heter-Bench/recency/result/sharegpt_p8k3_d40_report/](file:///home/rain/MySglang/Heter-Bench/recency/result/sharegpt_p8k3_d40_report/REPORT.md)（含 `m2_summary.json`、`m2_buckets.json`；逐请求 records 在同级 `sharegpt_p8k3_d40/sharegpt/` 下）。
+
+| Arm | Hit% | TTFT P50 | TTFT P90 | TTFT P99 | WCL | Goodput@200ms | Goodput@1s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `lru` | **`81.15%`** | **`20.9ms`** | **`119.2ms`** | **`247.6ms`** | `0.00%` | **`96.80%`** | **`100.00%`** |
+| `lfu` | `17.94%` | `180.5ms` | `520.9ms` | `1175.8ms` | `0.00%` | `54.88%` | `98.22%` |
+| `s3_fifo` | `57.97%` | `55.2ms` | `168.5ms` | `298.5ms` | `0.00%` | `94.02%` | `100.00%` |
+
+- **慢速口径下 wait 已按臂分叉**（wait_p50：`lru` `13.6ms` / `s3_fifo` `16.7ms` / `lfu` `73.3ms`）：`lfu` 的重算洪峰（73.4M tokens，为 `lru` 的 4.4×）反向堵住自身队列，TTFT P50 被非线性放大到 `lru` 的 8.6×。
+- `lfu` 异常低命中与 `hit_count` 上游口径（写路径 + 回扫计数膨胀）一致，见 [AGENTS.md](file:///home/rain/MySglang/AGENTS.md) §7；分桶表 `s3_fifo` 的弱项在 Turn=2-3（`34.42%` vs `lru` `77.98%`），`lru` 的弱项在 Gap>300s（`5.60%` vs `s3_fifo` `14.80%`）。
 
 ---
 

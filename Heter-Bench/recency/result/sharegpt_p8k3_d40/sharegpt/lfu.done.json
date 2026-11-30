@@ -1,0 +1,7 @@
+{
+  "dataset": "sharegpt",
+  "arm": "lfu",
+  "hit_rate_pct": 17.9384,
+  "requests": 107682,
+  "elapsed_s": 210.5
+}
