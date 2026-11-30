@@ -72,6 +72,27 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    # cap 扫描（prefill 250k 稳态口径不变，纯 cap 单变量）：
+    # 4M 档 hit 差 2.87pp、TTFT 差 6%；看压力增大是否拉开差距。
+    # （1M/2M+中速档组合已废弃：中速使 ρ>1 崩溃，wait 污染淘汰动力学）
+    "mooncake_cap2m": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 2_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
+    "mooncake_cap3m": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 3_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
     # mooncake 中速档：cap=1M + prefill=25k 实测崩溃（到达需求 97.6k tok/s
     # > 服务 25k，wait 3 小时、Goodput@1s=0.03%）——开环仿真 ρ>1 不稳态。
     # 可行窗口 97.6k < rate < 250k；cap=2M 找「选择性保护」的甜点区
