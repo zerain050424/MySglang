@@ -185,6 +185,40 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "max_prefill_tokens": 131_072,
         "policy_config": {"regret_gate": {"gamma": 2.0}},
     },
+    # eps_s 连续谱档：eps 是 lambda 个性化 vs cost 主导的一阶旋钮——
+    # eps 调大把会话间 lambda 差异压平，Score 退化为 cost factor 主导
+    # （深链全保、浅内容先出）。gamma/l_cross 是二阶参数（单调变换不改
+    # 一阶排序），单独调无效，需与 eps 组合。
+    "mooncake_gx2_cap7m_eps5": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 7_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+        "policy_config": {"regret_gate": {"eps_s": 5.0}},
+    },
+    "mooncake_gx2_cap7m_eps20": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 7_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+        "policy_config": {"regret_gate": {"eps_s": 20.0}},
+    },
+    "mooncake_gx2_cap7m_eps20g2": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 7_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+        "policy_config": {"regret_gate": {"eps_s": 20.0, "gamma": 2.0}},
+    },
     "mooncake_gx4": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx4.jsonl",
         "cap": 4_000_000,
