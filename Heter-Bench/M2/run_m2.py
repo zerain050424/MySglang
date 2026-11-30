@@ -96,6 +96,27 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    # 轮间隔定向放大档（会话间到达不变，会话内 gap xK）：LRU 级联删除
+    # 高频化——回访撞上内容已被并发流量挤光；lambda_priv 在线看到同样
+    # 拉长的 gaps 依然自校准，保护临近回访的深会话。
+    "mooncake_gx2": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 4_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
+    "mooncake_gx4": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx4.jsonl",
+        "cap": 4_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
     "mooncake": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
         "cap": 4_000_000,
