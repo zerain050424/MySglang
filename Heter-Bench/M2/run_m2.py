@@ -366,11 +366,13 @@ def _run_arm_worker(
             total_reqs=total_reqs,
         )
     else:
+        # policy_config 只对 heter_cache 生效：基线臂的策略不接受定价参数
+        pc = ds_cfg.get("policy_config") if arm == "heter_cache" else None
         res = _run_single_sim(
             sessions,
             ds_cfg,
             eviction_policy=arm,
-            policy_config=ds_cfg.get("policy_config"),
+            policy_config=pc,
             seed=seed,
             progress_label=f"{ds_name:8s} | {arm:14s}",
             total_reqs=total_reqs,
