@@ -1,0 +1,480 @@
+{
+  "mooncake_gx2_cap7m": {
+    "lru": {
+      "by_turn": {
+        "1": {
+          "requests": 22512,
+          "prompt_tokens": 210392172,
+          "hit_tokens": 44724736,
+          "hit_rate_pct": 21.26
+        },
+        "2-3": {
+          "requests": 9405,
+          "prompt_tokens": 95171800,
+          "hit_tokens": 34815488,
+          "hit_rate_pct": 36.58
+        },
+        "4-7": {
+          "requests": 2942,
+          "prompt_tokens": 30264474,
+          "hit_tokens": 14026240,
+          "hit_rate_pct": 46.35
+        },
+        "8+": {
+          "requests": 780,
+          "prompt_tokens": 11905461,
+          "hit_tokens": 4403200,
+          "hit_rate_pct": 36.98
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 5979,
+          "prompt_tokens": 51019416,
+          "hit_tokens": 29968896,
+          "hit_rate_pct": 58.74
+        },
+        "10-60s": {
+          "requests": 679,
+          "prompt_tokens": 7098668,
+          "hit_tokens": 6425088,
+          "hit_rate_pct": 90.51
+        },
+        "60-300s": {
+          "requests": 3132,
+          "prompt_tokens": 38557433,
+          "hit_tokens": 9377280,
+          "hit_rate_pct": 24.32
+        },
+        ">300s": {
+          "requests": 2541,
+          "prompt_tokens": 35507178,
+          "hit_tokens": 2859008,
+          "hit_rate_pct": 8.05
+        }
+      },
+      "by_source": {
+        "conversation": {
+          "requests": 12031,
+          "prompt_tokens": 144793823,
+          "hit_tokens": 16779264,
+          "hit_rate_pct": 11.59
+        },
+        "toolagent": {
+          "requests": 23608,
+          "prompt_tokens": 202940084,
+          "hit_tokens": 81190400,
+          "hit_rate_pct": 40.01
+        }
+      }
+    },
+    "lfu": {
+      "by_turn": {
+        "1": {
+          "requests": 22512,
+          "prompt_tokens": 210392172,
+          "hit_tokens": 44127744,
+          "hit_rate_pct": 20.97
+        },
+        "2-3": {
+          "requests": 9405,
+          "prompt_tokens": 95171800,
+          "hit_tokens": 31186432,
+          "hit_rate_pct": 32.77
+        },
+        "4-7": {
+          "requests": 2942,
+          "prompt_tokens": 30264474,
+          "hit_tokens": 18076160,
+          "hit_rate_pct": 59.73
+        },
+        "8+": {
+          "requests": 780,
+          "prompt_tokens": 11905461,
+          "hit_tokens": 9864192,
+          "hit_rate_pct": 82.85
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 5982,
+          "prompt_tokens": 51041868,
+          "hit_tokens": 33684480,
+          "hit_rate_pct": 65.99
+        },
+        "10-60s": {
+          "requests": 679,
+          "prompt_tokens": 7098668,
+          "hit_tokens": 4473856,
+          "hit_rate_pct": 63.02
+        },
+        "60-300s": {
+          "requests": 3132,
+          "prompt_tokens": 38557433,
+          "hit_tokens": 9305088,
+          "hit_rate_pct": 24.13
+        },
+        ">300s": {
+          "requests": 2541,
+          "prompt_tokens": 35507178,
+          "hit_tokens": 7067136,
+          "hit_rate_pct": 19.9
+        }
+      },
+      "by_source": {
+        "conversation": {
+          "requests": 12031,
+          "prompt_tokens": 144793823,
+          "hit_tokens": 19310592,
+          "hit_rate_pct": 13.34
+        },
+        "toolagent": {
+          "requests": 23608,
+          "prompt_tokens": 202940084,
+          "hit_tokens": 83943936,
+          "hit_rate_pct": 41.36
+        }
+      }
+    },
+    "s3_fifo": {
+      "by_turn": {
+        "1": {
+          "requests": 22512,
+          "prompt_tokens": 210392172,
+          "hit_tokens": 45391360,
+          "hit_rate_pct": 21.57
+        },
+        "2-3": {
+          "requests": 9405,
+          "prompt_tokens": 95171800,
+          "hit_tokens": 33437184,
+          "hit_rate_pct": 35.13
+        },
+        "4-7": {
+          "requests": 2942,
+          "prompt_tokens": 30264474,
+          "hit_tokens": 18268672,
+          "hit_rate_pct": 60.36
+        },
+        "8+": {
+          "requests": 780,
+          "prompt_tokens": 11905461,
+          "hit_tokens": 9630720,
+          "hit_rate_pct": 80.89
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 5980,
+          "prompt_tokens": 51028864,
+          "hit_tokens": 34003968,
+          "hit_rate_pct": 66.64
+        },
+        "10-60s": {
+          "requests": 679,
+          "prompt_tokens": 7098668,
+          "hit_tokens": 4197376,
+          "hit_rate_pct": 59.13
+        },
+        "60-300s": {
+          "requests": 3132,
+          "prompt_tokens": 38557433,
+          "hit_tokens": 11112960,
+          "hit_rate_pct": 28.82
+        },
+        ">300s": {
+          "requests": 2541,
+          "prompt_tokens": 35507178,
+          "hit_tokens": 7413760,
+          "hit_rate_pct": 20.88
+        }
+      },
+      "by_source": {
+        "conversation": {
+          "requests": 12031,
+          "prompt_tokens": 144793823,
+          "hit_tokens": 21051904,
+          "hit_rate_pct": 14.54
+        },
+        "toolagent": {
+          "requests": 23608,
+          "prompt_tokens": 202940084,
+          "hit_tokens": 85676032,
+          "hit_rate_pct": 42.22
+        }
+      }
+    },
+    "heter_cache": {
+      "by_turn": {
+        "1": {
+          "requests": 22512,
+          "prompt_tokens": 210392172,
+          "hit_tokens": 45523456,
+          "hit_rate_pct": 21.64
+        },
+        "2-3": {
+          "requests": 9405,
+          "prompt_tokens": 95171800,
+          "hit_tokens": 34189824,
+          "hit_rate_pct": 35.92
+        },
+        "4-7": {
+          "requests": 2942,
+          "prompt_tokens": 30264474,
+          "hit_tokens": 18451968,
+          "hit_rate_pct": 60.97
+        },
+        "8+": {
+          "requests": 780,
+          "prompt_tokens": 11905461,
+          "hit_tokens": 7626752,
+          "hit_rate_pct": 64.06
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 5983,
+          "prompt_tokens": 51041530,
+          "hit_tokens": 33260544,
+          "hit_rate_pct": 65.16
+        },
+        "10-60s": {
+          "requests": 679,
+          "prompt_tokens": 7098668,
+          "hit_tokens": 4364800,
+          "hit_rate_pct": 61.49
+        },
+        "60-300s": {
+          "requests": 3132,
+          "prompt_tokens": 38557433,
+          "hit_tokens": 11177984,
+          "hit_rate_pct": 28.99
+        },
+        ">300s": {
+          "requests": 2541,
+          "prompt_tokens": 35507178,
+          "hit_tokens": 6867968,
+          "hit_rate_pct": 19.34
+        }
+      },
+      "by_source": {
+        "conversation": {
+          "requests": 12031,
+          "prompt_tokens": 144793823,
+          "hit_tokens": 20698624,
+          "hit_rate_pct": 14.3
+        },
+        "toolagent": {
+          "requests": 23608,
+          "prompt_tokens": 202940084,
+          "hit_tokens": 85093376,
+          "hit_rate_pct": 41.93
+        }
+      }
+    },
+    "slru": {
+      "by_turn": {
+        "1": {
+          "requests": 22512,
+          "prompt_tokens": 210392172,
+          "hit_tokens": 44110336,
+          "hit_rate_pct": 20.97
+        },
+        "2-3": {
+          "requests": 9405,
+          "prompt_tokens": 95171800,
+          "hit_tokens": 31280640,
+          "hit_rate_pct": 32.87
+        },
+        "4-7": {
+          "requests": 2942,
+          "prompt_tokens": 30264474,
+          "hit_tokens": 20148736,
+          "hit_rate_pct": 66.58
+        },
+        "8+": {
+          "requests": 780,
+          "prompt_tokens": 11905461,
+          "hit_tokens": 10301440,
+          "hit_rate_pct": 86.53
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 5982,
+          "prompt_tokens": 51041868,
+          "hit_tokens": 34429952,
+          "hit_rate_pct": 67.45
+        },
+        "10-60s": {
+          "requests": 679,
+          "prompt_tokens": 7098668,
+          "hit_tokens": 4381696,
+          "hit_rate_pct": 61.73
+        },
+        "60-300s": {
+          "requests": 3132,
+          "prompt_tokens": 38557433,
+          "hit_tokens": 10151424,
+          "hit_rate_pct": 26.33
+        },
+        ">300s": {
+          "requests": 2541,
+          "prompt_tokens": 35507178,
+          "hit_tokens": 8171520,
+          "hit_rate_pct": 23.01
+        }
+      },
+      "by_source": {
+        "conversation": {
+          "requests": 12031,
+          "prompt_tokens": 144793823,
+          "hit_tokens": 20578304,
+          "hit_rate_pct": 14.21
+        },
+        "toolagent": {
+          "requests": 23608,
+          "prompt_tokens": 202940084,
+          "hit_tokens": 85262848,
+          "hit_rate_pct": 42.01
+        }
+      }
+    },
+    "tlru": {
+      "by_turn": {
+        "1": {
+          "requests": 22512,
+          "prompt_tokens": 210392172,
+          "hit_tokens": 44982272,
+          "hit_rate_pct": 21.38
+        },
+        "2-3": {
+          "requests": 9405,
+          "prompt_tokens": 95171800,
+          "hit_tokens": 35614208,
+          "hit_rate_pct": 37.42
+        },
+        "4-7": {
+          "requests": 2942,
+          "prompt_tokens": 30264474,
+          "hit_tokens": 13927936,
+          "hit_rate_pct": 46.02
+        },
+        "8+": {
+          "requests": 780,
+          "prompt_tokens": 11905461,
+          "hit_tokens": 4665856,
+          "hit_rate_pct": 39.19
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 5979,
+          "prompt_tokens": 51019416,
+          "hit_tokens": 30074880,
+          "hit_rate_pct": 58.95
+        },
+        "10-60s": {
+          "requests": 679,
+          "prompt_tokens": 7098668,
+          "hit_tokens": 6210048,
+          "hit_rate_pct": 87.48
+        },
+        "60-300s": {
+          "requests": 3132,
+          "prompt_tokens": 38557433,
+          "hit_tokens": 10420224,
+          "hit_rate_pct": 27.03
+        },
+        ">300s": {
+          "requests": 2541,
+          "prompt_tokens": 35507178,
+          "hit_tokens": 2888192,
+          "hit_rate_pct": 8.13
+        }
+      },
+      "by_source": {
+        "conversation": {
+          "requests": 12031,
+          "prompt_tokens": 144793823,
+          "hit_tokens": 17399296,
+          "hit_rate_pct": 12.02
+        },
+        "toolagent": {
+          "requests": 23608,
+          "prompt_tokens": 202940084,
+          "hit_tokens": 81790976,
+          "hit_rate_pct": 40.3
+        }
+      }
+    },
+    "opt": {
+      "by_turn": {
+        "1": {
+          "requests": 22512,
+          "prompt_tokens": 210392172,
+          "hit_tokens": 49052672,
+          "hit_rate_pct": 23.31
+        },
+        "2-3": {
+          "requests": 9405,
+          "prompt_tokens": 95171800,
+          "hit_tokens": 72078336,
+          "hit_rate_pct": 75.73
+        },
+        "4-7": {
+          "requests": 2942,
+          "prompt_tokens": 30264474,
+          "hit_tokens": 25206784,
+          "hit_rate_pct": 83.29
+        },
+        "8+": {
+          "requests": 780,
+          "prompt_tokens": 11905461,
+          "hit_tokens": 10597888,
+          "hit_rate_pct": 89.02
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 5988,
+          "prompt_tokens": 51081178,
+          "hit_tokens": 42479104,
+          "hit_rate_pct": 83.16
+        },
+        "10-60s": {
+          "requests": 679,
+          "prompt_tokens": 7098668,
+          "hit_tokens": 6425088,
+          "hit_rate_pct": 90.51
+        },
+        "60-300s": {
+          "requests": 3132,
+          "prompt_tokens": 38556223,
+          "hit_tokens": 31899648,
+          "hit_rate_pct": 82.74
+        },
+        ">300s": {
+          "requests": 2541,
+          "prompt_tokens": 35507178,
+          "hit_tokens": 22510592,
+          "hit_rate_pct": 63.4
+        }
+      },
+      "by_source": {
+        "conversation": {
+          "requests": 12031,
+          "prompt_tokens": 144793823,
+          "hit_tokens": 46449152,
+          "hit_rate_pct": 32.08
+        },
+        "toolagent": {
+          "requests": 23608,
+          "prompt_tokens": 202940084,
+          "hit_tokens": 110486528,
+          "hit_rate_pct": 54.44
+        }
+      }
+    }
+  }
+}

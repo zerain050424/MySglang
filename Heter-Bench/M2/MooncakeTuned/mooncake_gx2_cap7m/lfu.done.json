@@ -1,0 +1,7 @@
+{
+  "dataset": "mooncake_gx2_cap7m",
+  "arm": "lfu",
+  "hit_rate_pct": 29.6935,
+  "requests": 35639,
+  "elapsed_s": 52.27
+}

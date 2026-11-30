@@ -1,0 +1,7 @@
+{
+  "dataset": "mooncake_gx2_cap7m",
+  "arm": "s3_fifo",
+  "hit_rate_pct": 30.6924,
+  "requests": 35639,
+  "elapsed_s": 56.55
+}
