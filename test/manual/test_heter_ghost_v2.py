@@ -348,7 +348,8 @@ def test_lambda_integrated():
     node4.session_id = "no-such-session"
     node4.last_access_time = clock["t"] - 50.0
     lam4 = fb._lambda_private(node4, clock["t"])
-    check(abs(lam4 - params.p0 / 51.0) < 1e-9, f"无历史退 cold λ=p0/(el+ε), got {lam4}")
+    check(abs(lam4 - params.p0 / (params.cold_gap_s + 51.0)) < 1e-9,
+          f"无历史退 cold λ=p0/(cold_gap_s+el+ε), got {lam4}")
 
 
 # ---------------------------------------------------------------------------

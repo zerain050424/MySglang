@@ -370,16 +370,16 @@ def test_gamma_protection():
     fb = ov.PricedFallback(params)
     fb.use_clock(lambda: now[0])
 
-    # 数值设计（纯 cold 场景，λ=p0/(cold_gap_s+el+ε)）：
-    #   浅叶 el=8   → λ=0.2/129 ≈ 0.00155，factor=1+500/16384≈1.0305
-    #   深叶 el=9   → λ=0.2/130 ≈ 0.00154，remain=1000 → factor=1+1500/16384≈1.0916
-    # （_leaf_chain 首段是伪根不算 remain，深叶用三段链才有 remain=1000）
-    # γ=1: S浅=0.0016 > S深=0.0015 → 深叶先走；factor 差 6% > λ 差 0.8%。
-    # γ=3: S浅=0.0017 < S深=0.0018 → 浅叶先走（深叶受凸保护）。
-    hot_shallow = _leaf_chain([(1000, 0, None)], 991.0,
-                              tag=hu.HeterCacheNodeTag.QPRIVATE)   # el≈8
+    # 数值设计（纯 cold 场景，λ=p0/(cold_gap_s+el+ε)；cold_gap_s=120 压平
+    # λ 曲线，el 差需拉大才能让 λ 主导）：
+    #   浅叶 el=15 → λ=0.2/143 ≈ 0.001399，factor≈1.0305
+    #   深叶 el=35 → λ=0.2/163 ≈ 0.001227，remain=1000 → factor≈1.0916
+    # γ=1: S浅=0.001442 > S深=0.001339 → 深叶先走（λ 主导，闲置更久先出）；
+    # γ=3: S浅=0.001531 < S深=0.001596 → 浅叶先走（深叶受凸保护反超）。
+    hot_shallow = _leaf_chain([(1000, 0, None)], 984.0,
+                              tag=hu.HeterCacheNodeTag.QPRIVATE)   # el≈15
     cold_deep = _leaf_chain([(1000, 0, None), (1000, 0, None), (1000, 0, None)],
-                            988.0, tag=hu.HeterCacheNodeTag.QPRIVATE)  # el≈9, remain=1000
+                            962.0, tag=hu.HeterCacheNodeTag.QPRIVATE)  # el≈35, remain=1000
 
     pick1 = fb.pick([hot_shallow, cold_deep])
     check(pick1 is cold_deep, "γ=1：λ 主导，闲置更久的深叶先走")
