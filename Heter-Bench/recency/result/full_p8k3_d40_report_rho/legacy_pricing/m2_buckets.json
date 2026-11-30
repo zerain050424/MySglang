@@ -1,0 +1,252 @@
+{
+  "sharegpt": {
+    "lru": {
+      "by_turn": {
+        "1": {
+          "requests": 15318,
+          "prompt_tokens": 1365885,
+          "hit_tokens": 370840,
+          "hit_rate_pct": 27.15
+        },
+        "2-3": {
+          "requests": 30636,
+          "prompt_tokens": 14860746,
+          "hit_tokens": 11587888,
+          "hit_rate_pct": 77.98
+        },
+        "4-7": {
+          "requests": 47025,
+          "prompt_tokens": 52877496,
+          "hit_tokens": 43629936,
+          "hit_rate_pct": 82.51
+        },
+        "8+": {
+          "requests": 14703,
+          "prompt_tokens": 20371356,
+          "hit_tokens": 17018600,
+          "hit_rate_pct": 83.54
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 666,
+          "prompt_tokens": 559258,
+          "hit_tokens": 526976,
+          "hit_rate_pct": 94.23
+        },
+        "10-60s": {
+          "requests": 39038,
+          "prompt_tokens": 36931470,
+          "hit_tokens": 35172488,
+          "hit_rate_pct": 95.24
+        },
+        "60-300s": {
+          "requests": 47433,
+          "prompt_tokens": 45621745,
+          "hit_tokens": 36257032,
+          "hit_rate_pct": 79.47
+        },
+        ">300s": {
+          "requests": 5227,
+          "prompt_tokens": 4997125,
+          "hit_tokens": 279928,
+          "hit_rate_pct": 5.6
+        }
+      },
+      "by_source": {
+        "ShareGPT": {
+          "requests": 107682,
+          "prompt_tokens": 89475483,
+          "hit_tokens": 72607264,
+          "hit_rate_pct": 81.15
+        }
+      }
+    },
+    "lfu": {
+      "by_turn": {
+        "1": {
+          "requests": 15318,
+          "prompt_tokens": 1365885,
+          "hit_tokens": 374480,
+          "hit_rate_pct": 27.42
+        },
+        "2-3": {
+          "requests": 30636,
+          "prompt_tokens": 14860746,
+          "hit_tokens": 1933280,
+          "hit_rate_pct": 13.01
+        },
+        "4-7": {
+          "requests": 47025,
+          "prompt_tokens": 52877496,
+          "hit_tokens": 8633960,
+          "hit_rate_pct": 16.33
+        },
+        "8+": {
+          "requests": 14703,
+          "prompt_tokens": 20371356,
+          "hit_tokens": 5108792,
+          "hit_rate_pct": 25.08
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 188,
+          "prompt_tokens": 147953,
+          "hit_tokens": 118024,
+          "hit_rate_pct": 79.77
+        },
+        "10-60s": {
+          "requests": 24838,
+          "prompt_tokens": 22300580,
+          "hit_tokens": 7625320,
+          "hit_rate_pct": 34.19
+        },
+        "60-300s": {
+          "requests": 61226,
+          "prompt_tokens": 59744010,
+          "hit_tokens": 7442848,
+          "hit_rate_pct": 12.46
+        },
+        ">300s": {
+          "requests": 6112,
+          "prompt_tokens": 5917055,
+          "hit_tokens": 489840,
+          "hit_rate_pct": 8.28
+        }
+      },
+      "by_source": {
+        "ShareGPT": {
+          "requests": 107682,
+          "prompt_tokens": 89475483,
+          "hit_tokens": 16050512,
+          "hit_rate_pct": 17.94
+        }
+      }
+    },
+    "s3_fifo": {
+      "by_turn": {
+        "1": {
+          "requests": 15318,
+          "prompt_tokens": 1365885,
+          "hit_tokens": 372344,
+          "hit_rate_pct": 27.26
+        },
+        "2-3": {
+          "requests": 30636,
+          "prompt_tokens": 14860746,
+          "hit_tokens": 5114984,
+          "hit_rate_pct": 34.42
+        },
+        "4-7": {
+          "requests": 47025,
+          "prompt_tokens": 52877496,
+          "hit_tokens": 30850144,
+          "hit_rate_pct": 58.34
+        },
+        "8+": {
+          "requests": 14703,
+          "prompt_tokens": 20371356,
+          "hit_tokens": 15531472,
+          "hit_rate_pct": 76.24
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 486,
+          "prompt_tokens": 404374,
+          "hit_tokens": 378336,
+          "hit_rate_pct": 93.56
+        },
+        "10-60s": {
+          "requests": 37431,
+          "prompt_tokens": 35197215,
+          "hit_tokens": 28607424,
+          "hit_rate_pct": 81.28
+        },
+        "60-300s": {
+          "requests": 49123,
+          "prompt_tokens": 47411073,
+          "hit_tokens": 21756488,
+          "hit_rate_pct": 45.89
+        },
+        ">300s": {
+          "requests": 5324,
+          "prompt_tokens": 5096936,
+          "hit_tokens": 754352,
+          "hit_rate_pct": 14.8
+        }
+      },
+      "by_source": {
+        "ShareGPT": {
+          "requests": 107682,
+          "prompt_tokens": 89475483,
+          "hit_tokens": 51868944,
+          "hit_rate_pct": 57.97
+        }
+      }
+    },
+    "heter_cache": {
+      "by_turn": {
+        "1": {
+          "requests": 15318,
+          "prompt_tokens": 1365885,
+          "hit_tokens": 371424,
+          "hit_rate_pct": 27.19
+        },
+        "2-3": {
+          "requests": 30636,
+          "prompt_tokens": 14860746,
+          "hit_tokens": 7584480,
+          "hit_rate_pct": 51.04
+        },
+        "4-7": {
+          "requests": 47025,
+          "prompt_tokens": 52877496,
+          "hit_tokens": 37150936,
+          "hit_rate_pct": 70.26
+        },
+        "8+": {
+          "requests": 14703,
+          "prompt_tokens": 20371356,
+          "hit_tokens": 14851992,
+          "hit_rate_pct": 72.91
+        }
+      },
+      "by_gap": {
+        "<10s": {
+          "requests": 555,
+          "prompt_tokens": 458771,
+          "hit_tokens": 376912,
+          "hit_rate_pct": 82.16
+        },
+        "10-60s": {
+          "requests": 38204,
+          "prompt_tokens": 36034455,
+          "hit_tokens": 28722552,
+          "hit_rate_pct": 79.71
+        },
+        "60-300s": {
+          "requests": 48330,
+          "prompt_tokens": 46571315,
+          "hit_tokens": 29671232,
+          "hit_rate_pct": 63.71
+        },
+        ">300s": {
+          "requests": 5275,
+          "prompt_tokens": 5045057,
+          "hit_tokens": 816712,
+          "hit_rate_pct": 16.19
+        }
+      },
+      "by_source": {
+        "ShareGPT": {
+          "requests": 107682,
+          "prompt_tokens": 89475483,
+          "hit_tokens": 59958832,
+          "hit_rate_pct": 67.01
+        }
+      }
+    }
+  }
+}
