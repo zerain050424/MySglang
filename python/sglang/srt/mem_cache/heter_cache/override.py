@@ -121,7 +121,14 @@ class PricedFallback:
             # 让 λ 只由 S(el)→0 主导（死会话自然沉底）。
             wait = sum(gaps) / len(gaps)
         wait = max(0.0, wait)
-        return s_el / (wait + self.params.eps_s)
+        lam = s_el / (wait + self.params.eps_s)
+        # 判死 ≠ 处决：S(el)=0（el 越过全部历史间隔）时 λ 归零等于「优先
+        # 立即处决」——均匀轮间隔的会话在 el 越过 gap 瞬间被整批清除，
+        # 而回访恰在边界之后到达（gx2 均匀 gap 下 Turn8+ -16.8pp 的机制）。
+        # 判死语义应是「退到 cold 档」：比 cold 略受歧视（cost 因子仍在），
+        # 但不再零成本处决。
+        lam_floor = self.params.p0 / (self.params.cold_gap_s + self.params.eps_s)
+        return max(lam, lam_floor)
 
     def _lambda_struct(self, node, now: float) -> float:
         """struct：λ = reuse_cross / (now − first_hit_t + ε)。

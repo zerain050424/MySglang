@@ -251,10 +251,13 @@ def test_lambda_estimates():
     lam = fb._lambda_private(p_node, now[0])
     check(abs(lam - 1.0 / 6.0) < 1e-9, f"λ_priv = S/(E+ε) = 1/6, got {lam}")
 
-    # private：el 超过全部历史间隔（12 > 10）→ S=0 → λ=0（死会话沉底）
+    # private：el 超过全部历史间隔（12 > 10）→ S=0 → λ 退到 floor
+    # （p0/(cold_gap_s+eps)）：判死 ≠ 处决，退到 cold 档不再零成本清除
     now[0] = 1022.0
-    check(fb._lambda_private(p_node, now[0]) == 0.0,
-          f"el>全部历史间隔 → λ=0, got {fb._lambda_private(p_node, now[0])}")
+    floor = params.p0 / (params.cold_gap_s + params.eps_s)
+    got = fb._lambda_private(p_node, now[0])
+    check(abs(got - floor) < 1e-9,
+          f"el>全部历史间隔 → λ=floor({floor:.6f}), got {got}")
 
     # private 无 gaps（会话无记录）→ 退 cold：λ = p0/(cold_gap_s+el+ε)
     now[0] = 1015.0
