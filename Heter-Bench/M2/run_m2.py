@@ -162,6 +162,29 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    # heter vs S3-FIFO 拉差档：s3_fifo 无 cost 感知（追 hit），heter 的
+    # lambda x cost 独有 cost 维度。l_cross 8192（深链代价因子 x2）与
+    # gamma 2.0（凸放大）两个方向，gx2_cap7m 环境（深轮次占比高于 4M 档）。
+    "mooncake_gx2_cap7m_lc8k": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 7_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+        "policy_config": {"regret_gate": {"l_cross_tokens": 8192.0}},
+    },
+    "mooncake_gx2_cap7m_g20": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 7_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+        "policy_config": {"regret_gate": {"gamma": 2.0}},
+    },
     "mooncake_gx4": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx4.jsonl",
         "cap": 4_000_000,
