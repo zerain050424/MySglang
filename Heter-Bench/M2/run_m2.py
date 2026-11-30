@@ -93,6 +93,19 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    # cap=110k：略高于最大单请求 L（103.9k）与单会话峰值驻留——LRU 在
+    # 会话迭代增长超过 6% 余量后开始挖链头（温和暴露档）。cap=64k 档
+    # 小于最大单请求 L，admission 死锁（engine deadlock，oversize=skip
+    # 未兜住调度路径），不配置。
+    "swebench_cap110k": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "lmcache_swebench_blksz_16_norm.jsonl",
+        "cap": 110_000,
+        "page_size": 16,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
     "gaia": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "lmcache_gaia_blksz_16_norm.jsonl",
         "cap": 500_000,
