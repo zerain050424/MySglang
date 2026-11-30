@@ -265,6 +265,7 @@ def _run_arm_worker(
     opt_iters: int,
     seed: int,
     resume: bool,
+    time_scale: float = 1.0,
 ) -> Tuple[str, str, float, float]:
     """在独立子进程中执行单个 (dataset, arm) 实验并落盘 records.jsonl。"""
     t0 = time.monotonic()
@@ -281,6 +282,7 @@ def _run_arm_worker(
         str(ds_cfg["trace_path"]),
         max_requests=max_requests,
         use_source_as_task=True,
+        time_scale=time_scale,
     )
     total_reqs = sum(s.n_turns for s in sessions)
 
@@ -359,6 +361,13 @@ def main() -> None:
     parser.add_argument("--opt-iters", type=int, default=3)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
+        "--time-scale",
+        type=float,
+        default=1.0,
+        help="到达时间轴缩放（<1 = 到达加密）：load_m2_sessions(time_scale)，"
+        "用于压高利用率放大排队对重算差异的非线性放大",
+    )
+    parser.add_argument(
         "--records-dir",
         type=pathlib.Path,
         default=pathlib.Path("/root/autodl-tmp/m2_results"),
@@ -399,6 +408,7 @@ def main() -> None:
                     args.opt_iters,
                     args.seed,
                     args.resume,
+                    args.time_scale,
                 ): (ds, arm)
                 for arm in arms
             }
