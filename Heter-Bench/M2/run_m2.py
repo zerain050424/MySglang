@@ -219,6 +219,15 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "max_prefill_tokens": 131_072,
         "policy_config": {"regret_gate": {"eps_s": 20.0, "gamma": 2.0}},
     },
+    "mooncake_gx2_cap7m_coldfix": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx2.jsonl",
+        "cap": 7_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
     "mooncake_gx4": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix_gapx4.jsonl",
         "cap": 4_000_000,

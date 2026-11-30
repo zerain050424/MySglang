@@ -84,9 +84,16 @@ class PricedFallback:
 
     # ------------------------------------------------------------ λ 估计
     def _lambda_cold(self, node, now: float) -> float:
-        """无历史节点：无记忆先验 p0/(el+ε)，el = 节点闲置时长。"""
+        """无历史节点：无记忆先验 p0/(cold_gap_s + el + ε)，el = 节点闲置时长。
+
+        分母带 cold_gap_s 底座：回访概率 p0 摊在典型轮间隔尺度上，而不是
+        p0/(el+ε) 在 el≈0 时给出的 p0/s 量纲——后者会把刚写入的无历史内容
+        抬到 lambda_priv 的几十倍，压垮 lambda_priv 保护中的深会话。
+        """
         el = max(0.0, now - float(getattr(node, "last_access_time", now)))
-        return self.params.p0 / (el + self.params.eps_s)
+        return self.params.p0 / (
+            self.params.cold_gap_s + el + self.params.eps_s
+        )
 
     def _lambda_private(self, node, now: float) -> float:
         """private：λ = S(el) / (E[T−el | T>el] + ε)。

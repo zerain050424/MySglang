@@ -296,6 +296,12 @@ class RegretGateParams:
     tail_recompute_min: int = 2048
     # ---- Stage 1 定价（rho-cost density）----
     p0: float = 0.2
+    # cold 节点的典型回访尺度（秒）：lambda_cold = p0/(cold_gap_s + el + eps)。
+    # 没有它 lambda_cold = p0/(el+eps) 在 el≈0 时给出 p0/s 的量纲——把「总回访
+    # 概率」当成「每秒命中率」，比 lambda_priv（1/E[T|el]）高 40+ 倍，新写入的
+    # 单轮内容会压倒 lambda_priv 保护中的深会话（gx2_cap7m 下 Turn8+ -16.8pp
+    # 的根源）。
+    cold_gap_s: float = 120.0
     eps_s: float = 1.0
     l_cross_tokens: float = 16384.0
     gamma: float = 1.0
@@ -323,6 +329,10 @@ class RegretGateParams:
         if not (0.0 < self.p0 <= 1.0):
             raise ValueError(
                 f"regret_gate.p0 must be in (0.0, 1.0], got {self.p0}"
+            )
+        if self.cold_gap_s < 0:
+            raise ValueError(
+                f"regret_gate.cold_gap_s must be >= 0, got {self.cold_gap_s}"
             )
         if self.eps_s <= 0:
             raise ValueError(f"regret_gate.eps_s must be > 0, got {self.eps_s}")
