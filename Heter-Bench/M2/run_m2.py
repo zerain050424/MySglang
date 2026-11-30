@@ -59,6 +59,27 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    # LMCache agentic 工业 trace（timestamp 单位混乱已用 pre_gap 累加重建，*_norm）。
+    # swebench：665 会话×p50 38 轮×L p50=25k，footprint 24.5M tok——cap 取 16%
+    # 强制 LRU 在同一会话的轮与轮之间挤出自身前缀（级联删除最暴露的场景）。
+    "swebench": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "lmcache_swebench_blksz_16_norm.jsonl",
+        "cap": 4_000_000,
+        "page_size": 16,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
+    "gaia": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "lmcache_gaia_blksz_16_norm.jsonl",
+        "cap": 500_000,
+        "page_size": 16,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
 }
 
 
