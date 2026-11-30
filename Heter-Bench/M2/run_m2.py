@@ -41,6 +41,36 @@ from sim.workload.m2_trace import load_m2_sessions  # noqa: E402
 from sim.workload.service import ServiceModel  # noqa: E402
 
 DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
+    # cap 上扫（Δhit 随 cap 增大：2M=1.20pp、3M=2.12pp、4M=2.87pp）——
+    # 容量越松 heter 越有余裕用 lambda 定价选择性保深轮次，LRU 则无差别
+    # 保最近（单轮内容占池）。找 Δhit 峰值与 wait 反馈的乘积最大点。
+    "mooncake_cap6m": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 6_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
+    "mooncake_cap8m": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 8_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
+    "mooncake_cap12m": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 12_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 250_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
     "mooncake": {
         "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
         "cap": 4_000_000,
