@@ -72,6 +72,19 @@ DATASET_CONFIGS: Dict[str, Dict[str, Any]] = {
         "decode_tokens_per_s": 160.0,
         "max_prefill_tokens": 131_072,
     },
+    # mooncake 中速档：cap=1M + prefill=25k 实测崩溃（到达需求 97.6k tok/s
+    # > 服务 25k，wait 3 小时、Goodput@1s=0.03%）——开环仿真 ρ>1 不稳态。
+    # 可行窗口 97.6k < rate < 250k；cap=2M 找「选择性保护」的甜点区
+    # （4M 档 hit 差 2.87pp、1M 档物理上谁都保不住）。
+    "mooncake_mid": {
+        "trace_path": BENCH_DIR / "TaskData" / "m2" / "processed" / "mooncake_mix.jsonl",
+        "cap": 2_000_000,
+        "page_size": 512,
+        "prefill_tokens_per_s": 120_000.0,
+        "attn_cross_tokens": 16_384.0,
+        "decode_tokens_per_s": 160.0,
+        "max_prefill_tokens": 131_072,
+    },
     # LMCache agentic 工业 trace（timestamp 单位混乱已用 pre_gap 累加重建，*_norm）。
     # swebench：665 会话×p50 38 轮×L p50=25k，footprint 24.5M tok——cap 取 16%
     # 强制 LRU 在同一会话的轮与轮之间挤出自身前缀（级联删除最暴露的场景）。
