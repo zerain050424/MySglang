@@ -307,6 +307,8 @@ class EngineScheduler:
         if state.prefilled < state.prompt_len:
             self.commit_policy.on_chunk_done(self.lifecycle, state)
             return state
+        if state.pending is not None:
+            state.pending.first_token_t = now
         if state.out_len == 0:
             self.lifecycle.finish(state.pending)
             self._push_next_turn(state, now, heap)

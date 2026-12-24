@@ -101,6 +101,8 @@ class PricedFallback:
         el 取会话闲置时长（node 的会话在 touch 时会刷新 last_active，与节点
         闲置时长同拍）。会话无记录 / 无 gaps 样本时退 cold。
         """
+        if not getattr(self.params, "use_survival_priv", True):
+            return self._lambda_cold(node, now)
         registry = self._registry
         state = (
             registry.get(getattr(node, "session_id", None))
@@ -132,7 +134,7 @@ class PricedFallback:
             if self.params.lam_floor_s is None
             else self.params.lam_floor_s
         )
-        lam_floor = self.params.p0 / (floor_s + self.params.eps_s)
+        lam_floor = self.params.p0 / (floor_s + el + self.params.eps_s)
         return max(lam, lam_floor)
 
     def _lambda_struct(self, node, now: float) -> float:

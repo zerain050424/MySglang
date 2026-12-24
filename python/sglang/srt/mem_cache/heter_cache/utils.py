@@ -203,6 +203,8 @@ class ShareParams:
     # 跨会话 Ghost 命中是否回填共享证据（两次 share_on_hit 使 share_of>=2）。
     # False 时弱证据晋升只改标签与 reuse_cross，不给共享锚保护。
     ghost_promo_backfill: bool = True
+    # Stage 0 瞬态隔离准入开关（消融开关，False 时未复用 QTRANS 不走 Stage 0 优先淘汰）。
+    enable_stage0_trans: bool = True
 
     def __post_init__(self):
         if self.share_min < 2:
@@ -216,9 +218,9 @@ class ShareParams:
                 f"share.ageing_ttl_s has unknown queues {sorted(unknown)}; "
                 f"expected a subset of {list(QUEUE_NAMES)}."
             )
-        if self.ageing_mode not in ("queue_ttl", "session_life"):
+        if self.ageing_mode not in ("queue_ttl", "session_life", "none"):
             raise ValueError(
-                "share.ageing_mode must be 'queue_ttl' or 'session_life', "
+                "share.ageing_mode must be 'queue_ttl', 'session_life', or 'none', "
                 f"got {self.ageing_mode!r}"
             )
         if self.session_ttl_k <= 0:
@@ -309,6 +311,7 @@ class RegretGateParams:
     eps_s: float = 1.0
     l_cross_tokens: float = 16384.0
     gamma: float = 1.0
+    use_survival_priv: bool = True
 
     def __post_init__(self):
         if self.window_s <= 0:
@@ -348,9 +351,9 @@ class RegretGateParams:
             raise ValueError(
                 f"regret_gate.l_cross_tokens must be > 0, got {self.l_cross_tokens}"
             )
-        if self.gamma < 1.0:
+        if self.gamma < 0.0:
             raise ValueError(
-                f"regret_gate.gamma must be >= 1.0 (凸放大单向), got {self.gamma}"
+                f"regret_gate.gamma must be >= 0.0, got {self.gamma}"
             )
 
     @classmethod

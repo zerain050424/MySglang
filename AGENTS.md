@@ -91,6 +91,7 @@ PYTHONPATH=$PWD/python python -m pytest -q \
 PYTHONPATH=$PWD/python python test/manual/test_evict_loop.py     # ALL PASSED 才算过
 PYTHONPATH=$PWD/python python test/manual/test_reuse_count.py        # 真 RadixCache.match_prefix
 PYTHONPATH=$PWD/python python test/manual/test_session_type_classifier.py
+pytest Heter-Bench/M2/tests/ -v                                    # v2 H100 实验框架、CSR、分片池化与出图冒烟
 ```
 
 `test_session_type_classifier.py` 里那 8 个碰 torch 的用例在本机会因上面的版本冲突

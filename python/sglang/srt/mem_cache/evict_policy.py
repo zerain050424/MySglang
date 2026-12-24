@@ -511,6 +511,8 @@ class HeterCacheStrategy(EvictionStrategy):
 
     def is_aged(self, node) -> bool:
         """节点是否已老化（struct 走共享模板 TTL，其余走队列 TTL 或会话寿命）。"""
+        if self.share.ageing_mode == "none":
+            return False
         tag = self.node_tag(node)
         if tag is HeterCacheNodeTag.QSTRUCT:
             return self._is_struct_aged(node)
@@ -546,6 +548,8 @@ class HeterCacheStrategy(EvictionStrategy):
         """Stage 0：已老化死链 ∪ 未复用的 QTRANS 瞬态节点（无豁免期）。"""
         if self.is_aged(node):
             return True
+        if not getattr(self.share, "enable_stage0_trans", True):
+            return False
         if self.node_tag(node) is not HeterCacheNodeTag.QTRANS:
             return False
         if getattr(node, "reuse_count", 0) > 0 or getattr(node, "reuse_cross", 0) > 0:

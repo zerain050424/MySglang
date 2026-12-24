@@ -59,6 +59,7 @@ class Pending:
     allocated_len: int = 0
     committed_len: int = 0
     arrival_t: Optional[float] = None
+    first_token_t: Optional[float] = None
 
 
 class RequestLifecycle:
@@ -406,6 +407,7 @@ class RequestLifecycle:
             total_cost=total_cost,
             saved_cost=saved_cost,
             arrival_t=pending.arrival_t,
+            first_token_t=pending.first_token_t,
         )
         self.records.append(record)
         return record

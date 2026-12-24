@@ -1,151 +1,228 @@
-# HeterCache（`S3-heter` 架构规范）
+# HeterCache：面向大模型推理的异构前缀缓存架构
 
-## 一、 Motivation
+## 一、 问题背景与设计动机
 
-### 1.1 TTFT P90 由长前缀链被整链逐出后的重算峰值决定
+### 1.1 尾部延迟（TTFT P90）由长前缀整链逐出主导
 
-在大模型推理服务中，单次请求的首字延迟可写为：
+在大模型推理服务中，单次请求的首字延迟（TTFT）可建模为：
 
 $$\text{TTFT} = T_{\text{queue}} + \text{Cost}_{\text{prefill}}\bigl(L_{\text{prompt}},\ L_{\text{prompt}} - L_{\text{hit}}\bigr)$$
 
-`tail-stress` 实验表明：`LRU` 与 `OPT` 的总命中率仅相差 `7.2pp`（78.1% vs 85.3%），但 **TTFT P90 相差 4.4 倍**（792ms vs 180ms）。原因在于：
-* 将 `12,000` 个未命中 token 均摊到 20 次请求（每次削尾 `600` token），单次仅增加约 `72ms`，完全不会进入 P90；
-* 若把某条活跃多轮会话的前缀**从叶到根整条淘汰**（`hit = 0`），单次重算 `12,000` token 直接产生 **`1.44s`** 尖峰，且下一轮重插后在空窗期再次变旧被淘汰，陷入整链重算 → 重新插入 → 再被整链淘汰的恶性循环。
+实验分析表明，传统淘汰策略（如 LRU）与理论最优策略（OPT）在总命中率上仅相差约 `7.2pp`（78.1% vs. 85.3%），但 **TTFT P90 却相差 4.4 倍**（792ms vs. 180ms）。核心原因在于重算代价的非线性分布：
 
-### 1.2 频率信号的二象性与 Stage 0 失忆循环
+* **分散削尾**：若将 `12,000` 个未命中 Token 均摊到 20 次请求（每次仅重算尾部 `600` Token），单次延迟仅增加约 `72ms`，不会恶化 P90 尾部延迟。
+* **整链逐出**：若将一条活跃多轮会话的长前缀**从叶到根整条淘汰**（命中长度为 0），单次重算 `12,000` Token 会直接产生 `1.44s` 的延迟尖峰；且该会话在下一轮重新插入缓存后，极易在轮间空窗期再次变旧被淘汰，陷入“整链重算 → 重新插入 → 再次整链淘汰”的恶性循环。
 
-对多组异构基准（`FrequenceExp-B`）与工业生产 Trace（`Mooncake FAST'25`、`Qwen-Bailian A+B`）的策略无关微观统计揭示了频率信号的双重特性：
-1. **极强的准入阶跃（$f=1 \to f\ge 2$）**：三大负载均存在显著的二元准入分水岭——`FrequenceExp-B`（`22.1% → 94.4%`）、`Mooncake`（`22.8% → 74.8%`）、`Bailian`（`18.2% → 85.2%`，其中单轮 API `traceB` $f=1$ 仅 `2.8%` 重用）。
-2. **多轮场景下的 $f\ge 2$ 生命周期悖论**：在 `FrequenceExp-B` 慢多轮对话轨上，未来重用率随历史频次 $f$ 升高反而单调下跌（`83.4% → 60.1%`），用原始 LFU 频次做淘汰排序会把慢多轮命中率打崩。
-3. **Stage 0 失忆循环**：在高压单轮冲刷下，若所有首轮块都归入优先淘汰区且淘汰后不留记忆，当淘汰周转周期（数秒至二十秒）短于次轮到达间隔（`Mooncake` `f=1` 重用间隔 P50=`132.0s`、`Bailian` P50=`136.7s`）时，高价值共享前缀与首轮多轮前缀会在积累到第二次命中前被反复淘汰、重新插入、再次淘汰。
+### 1.2 频率信号的双面性与设计原则
 
-因此，**频率应严格用作“Stage 0 → Stage 1 升级门控（配合 Ghost 记忆打破失忆循环）”，而非 Stage 1 的淘汰排序依据**；同时彻底摒弃脆弱的前置语义分类器（如 `tool_call`、上下文增长量、人工硬阈值），仅依靠**复用溯源（跨会话 vs 同会话）**与**实测轮间间隔**驱动全系统。
+对大规模生产负载的微观统计揭示了访问频率信号的双重特性：
 
----
+1. **极强的二元准入分水岭（$f=1 \to f\ge 2$）**：不同业务负载下，仅出现一次的节点再次被复用的概率极低（例如单轮 API 负载中低至 `2.8%`），而一旦发生二次复用，其后续复用概率会跃升至 `75%–85%`。
+2. **私有长会话的频率污染**：多轮私有会话的持续交互会不断推高其叶子节点的访问频次，导致大量高复用但已终结的“死会话”长期占据显存，进而挤出当前活跃的会话，造成命中率与尾部延迟双降。
 
-## 二、 Core Architecture
+基于上述洞察，HeterCache 确立了两项核心设计原则：
 
-### 2.1 三队列模型（零语义启发式）
-
-全系统彻底取消 `agentic`/`chat` 硬切分与前置语义分类器，仅保留 **3 个因果定义队列**：
-
-| 队列枚举 | 队列名 | 所处阶段 | 因果定义与职责 |
-|---|---|---|---|
-| **`QTRANS`** | `trans` | Stage 0 | 首次出现且未获复用证明的瞬态块（含未确认会话首轮块、跨会话模板后的私有一次性后缀）。严格优先排空，对 Stage 1 零污染。 |
-| **`QSTRUCT`** | `struct` | Stage 1 | 经**跨会话复用**（缓存内命中或 Ghost 命中且 `incoming_sid != owner_sid`）晋升的共享前缀模板块。 |
-| **`QPRIVATE`** | `private` | Stage 1 | 经**同会话复用**（缓存内命中或 Ghost 命中且 `incoming_sid == owner_sid`）晋升的私有长链块，以及已晋升多轮会话（`SessionType.PRIVATE`）后续轮次新追加的后缀块。 |
-
-### 2.2 两阶段流水线 + Ghost 门控总览
-
-```mermaid
-flowchart TD
-    Req["新请求到达 (session_id, tokens)"] --> Match["RadixCache 前缀匹配"]
-    Match -->|"缓存内命中"| HitCheck{"incoming_sid == node.owner_sid ?"}
-    HitCheck -->|"否 (跨会话)"| PromStructHit["节点升为 QSTRUCT<br/>reuse_cross+=1, node_share+1"]
-    HitCheck -->|"是 (同会话)"| PromPrivHit["节点升为 QPRIVATE, reuse_count+=1<br/>会话升为 PRIVATE, 记录 gap"]
-
-    Match -->|"未命中后缀插入"| SessCheck{"会话已是 PRIVATE ?"}
-    SessCheck -->|"是 (Turn 2+ 新后缀)"| DirectPriv["直通 Stage 1 (QPRIVATE)"]
-    SessCheck -->|"否 (新会话 / 单轮会话)"| GhostCheck["按页/块查 Ghost Queue<br/>求最长连续 Ghost 命中前缀 L_g"]
-
-    GhostCheck -->|"L_g == 0"| StayTrans["整节点入 Stage 0 (QTRANS)"]
-    GhostCheck -->|"0 < L_g <= L_node"| SplitNode["若 L_g < L_node 则在 L_g 处切分<br/>尾块留 Stage 0 (QTRANS)"]
-    SplitNode --> GhostProvenance{"incoming_sid == ghost.owner_sid ?"}
-    GhostProvenance -->|"否 (跨会话 Ghost 命中)"| GhostStruct["前缀升为 QSTRUCT<br/>回填 reuse_cross=1 & node_share"]
-    GhostProvenance -->|"是 (同会话 Ghost 命中)"| GhostPriv["前缀升为 QPRIVATE, 回填 reuse_count=1<br/>会话升为 PRIVATE, 记录 gap=now-ghost.ts"]
-
-    StayTrans -->|"Stage 0 淘汰 (非老化)"| WriteGhost["写入 Ghost Queue<br/>hash -> (owner_sid, last_access_ts)"]
-    PromStructHit & PromPrivHit & DirectPriv & GhostStruct & GhostPriv --> Stage1["Stage 1 全树统一定价<br/>连续 τ(n) + baseline_q + RegretGate S_q"]
-```
+* **频率仅作准入门控，不作淘汰依据**：避免历史高频死会话霸占缓存。
+* **摒弃脆弱的前置语义分类器**：不依赖特定任务特征或人工硬阈值，仅通过**复用溯源（跨会话 vs. 同会话）**与**实测轮间时间间隔**自适应驱动全系统。
 
 ---
 
-## 三、 Eviction Policy
+## 二、 核心架构
 
-### 3.1 Stage 0 准入隔离、Ghost Queue 与复用溯源分流
+### 2.1 三队列逻辑模型
 
-#### 1. Stage 0 严格排空判据（无豁免期、无比例超参）
-节点 $n$ 进入 Stage 0 当且仅当满足以下任一条件：
-1. **已老化/终结的死链节点**：`is_aged(n) == True`
-   - `QSTRUCT`：达到跨会话共享阈值后按固定 TTL 老化；
-   - `QPRIVATE`：非跨会话共享（`share_of(n) < share_min` 且 `reuse_cross(n) == 0`）且会话闲置超过动态寿命：
-     $$L_{\text{life}}(s) = \text{clip}\bigl(4.0 \times P_{90}(s.\text{gaps}),\ 180\text{s},\ 1800\text{s}\bigr) \qquad (|s.\text{gaps}| \ge 3)$$
-2. **未复用的 `QTRANS` 瞬态节点**：
-   $$\text{tag}(n) = \text{QTRANS} \ \land\ \text{reuse\_count}(n) = 0 \ \land\ \text{reuse\_cross}(n) = 0 \ \land\ \text{share\_of}(n) < \text{share\_min}$$
+HeterCache 将前缀树中的缓存节点划分为三类逻辑队列，分别对应不同的生命周期与淘汰阶段：
 
-只要可淘汰叶子集合 $\mathcal{L}$ 中存在 Stage 0 节点，淘汰器**一律先排空 Stage 0**，队内排序键为：
-$$\text{key}_0(n) = \bigl(\mathbb{I}[\neg\text{is\_aged}(n)],\ t_{\text{last}}(n),\ \text{id}(n)\bigr)$$
-（老化死链最先，其次未复用 `QTRANS` 按最早访问时间升序排空）。
+| 逻辑队列 | 所属阶段 | 因果定义与职责 |
+| --- | --- | --- |
+| **瞬态队列（Transient）** | Stage 0 | 首次出现且尚未获得复用证明的瞬态前缀块（包括未确认会话的首轮内容、共享模板之后的一次性私有后缀）。在显存紧张时严格优先排空。 |
+| **共享队列（Shared / Structural）** | Stage 1 | 经**跨会话复用**（缓存内命中或幽灵队列命中，且来源会话不同于原归属会话）晋升的公共前缀模板块。 |
+| **私有队列（Private）** | Stage 1 | 经**同会话复用**（来源会话与原归属会话一致）晋升的私有长链块，以及已确认为多轮会话的后续轮次新追加的后缀块。 |
 
-#### 2. Ghost Queue 规格（打破失忆循环）
-* **数据结构**：有界 FIFO 环表，容量上限默认等于 **`1.0 ×` 缓存总 token 容量**（仅存元数据，不占 KV 显存）。
-* **键粒度**：沿前缀路径按页/块边界计算增量 `blake2b` 8-byte 哈希（与 `S3-FIFO` 同源，含绝对位置与父链哈希）。
-* **值内容**：每个哈希条目记录 **`(owner_sid, last_access_ts)`**。
-* **写入来源**：仅**非老化 Stage 0（`QTRANS`）**节点被淘汰时写入 Ghost；老化死链与 Stage 1 淘汰节点不写入 Ghost，防止冷块挤占 Ghost 窗口。
+### 2.2 两阶段流水线与幽灵队列门控
 
-#### 3. 插入时最长连续 Ghost 匹配、切分与证据回填
-当新请求向 `RadixCache` 插入未命中后缀节点 $n$ 时：
-1. 若归属会话已晋升为 `SessionType.PRIVATE` → 整节点直接标 `QPRIVATE` 进入 Stage 1（避免多轮会话每轮新尾块承受 1-turn miss 税）。
-2. 否则先标 `QTRANS`，从前缀向后缀顺序查询 Ghost，找到**最长连续命中前缀长度 $L_g$**（并记录该命中前缀的 `(owner_sid, last_access_ts)`）：
-   * 若 $L_g = 0$：整节点留 Stage 0（`QTRANS`）。
-   * 若 $0 < L_g < |n|$：在 $L_g$ 处就地切分节点，仅将前段 $[0, L_g)$ 晋升，后段 $[L_g, |n|)$ 保持 `QTRANS` 留在 Stage 0（防止单轮私有尾块搭共享前缀便车）。
-   * 对晋升前缀段 $p$ 按复用溯源分流并**回填 Stage 1 证据**：
-     * **跨会话（`incoming_sid != owner_sid` 或任一为 `None`）**：标 `QSTRUCT`，回填 `p.reuse_cross = 1` 并向 `NodeShareLedger` 登记 `(owner_sid, incoming_sid)`；**不晋升当前会话**。
-     * **同会话（`incoming_sid == owner_sid` 且非 `None`）**：标 `QPRIVATE`，回填 `p.reuse_count = 1`，同步调用 `SessionRegistry.promote_private(incoming_sid, gap = now - last_access_ts, now)` 将该会话晋升为 `PRIVATE` 并写入首条轮间间隔。
+系统采用“Stage 0 准入隔离 + Stage 1 统一定价”的两阶段架构，并引入幽灵队列（Ghost Queue）记录被淘汰瞬态块的轻量指纹，以识别潜在的二次复用。
+
+
 
 ---
 
-### 3.2 Stage 1 连续时间尺度对齐
+## 三、 阶段零（Stage 0）：准入隔离与复用溯源
 
-彻底移除按队列硬编码的 `tau_agentic` / `tau_chat` 先验，Stage 1 仅对 `QPRIVATE` 与 `QSTRUCT` 使用统一的基准参考尺度 $\tau_{\text{ref}} = 120\text{s}$，按各自因果信号计算节点特征时间尺度 $\tau(n)$：
+### 3.1 严格排空判据
 
-$$\tau(n) = \begin{cases} \text{clip}\bigl(\text{median}(s.\text{gaps}),\ \tau_{\min},\ \tau_{\max}\bigr), & \text{if } q = \text{private} \ \land\ s \neq \text{None} \ \land\ |s.\text{gaps}| \ge 1 \\ \tau_{\text{ref}}, & \text{if } q = \text{private} \ \land\ (s = \text{None} \ \lor\ |s.\text{gaps}| = 0) \\ \tau_{\text{ref}} \cdot \min\Bigl(S_{\text{share}}^{\max},\ 1.0 + \ln\bigl(1 + \text{share}(n)\bigr)\Bigr), & \text{if } q = \text{struct} \end{cases}$$
+Stage 0 不设豁免期与容量比例超参。只要可淘汰叶子集合中存在满足以下任一条件的节点，淘汰器**一律优先排空 Stage 0**：
 
-其中默认参数：$\tau_{\text{ref}} = 120\text{s}$，$\tau_{\min} = 7.5\text{s}$，$\tau_{\max} = 360\text{s}$，$S_{\text{share}}^{\max} = 4.0$。
+1. **已老化或终结的死链节点**：
+* **共享节点**：达到跨会话共享阈值后，按固定存活时间（TTL）判定老化。
+* **私有/瞬态节点**：非跨会话共享，且其归属会话的闲置时长超过动态寿命上限 $L_{\text{life}}(s)$。当会话积累至少 3 个轮间间隔样本时，动态寿命由其历史间隔的 90 分位数自适应决定：
 
-由此定义**时间尺度归一化后的等效访问时刻 $\tilde{t}_{\text{lat}}(n)$**（值越小代表等效空闲度越高、越优先淘汰）：
+$$L_{\text{life}}(s) = \text{clip}\bigl(4.0 \times P_{90}(\text{会话历史间隔}),\ 180\text{s},\ 1800\text{s}\bigr)$$
 
-$$\tilde{t}_{\text{lat}}(n) = t_{\text{now}} - \frac{\tau_{\text{ref}}}{\tau(n)} \cdot \bigl(t_{\text{now}} - t_{\text{last}}(n)\bigr)$$
 
-* **物理含义**：
-  * **高频私有会话**（如实测 `median(gaps) = 6s` → 夹至 `7.5s`）：活跃时极新鲜，一旦停顿 15s 即等效折旧 `240s`，迅速让位；
-  * **慢速私有会话**（如实测 `median(gaps) = 120s`）：停顿 45s 仅等效折旧 `45s`，在空窗期内不受高频会话 recency 挤压；
-  * **高扇出共享模板**（`QSTRUCT`）：随跨会话共享度 `share(n)` 对数增长至最高 `4×` 衰减抗性，稳定保护热系统提示词，同时避免低频 `share=2` 冷模板长期霸占缓存。
 
----
 
-### 3.3 分队列 TTFT 保护基线与失效保护机制
+2. **未获复用证明的瞬态节点**：仍处于瞬态队列，且同会话复用次数为 0、跨会话复用次数为 0、共享会话数低于共享阈值。
 
-#### 1. 分队列保护基线（Protection Baseline）
+Stage 0 内部按以下优先级排序淘汰：**已老化死链最先淘汰**，其次为未复用瞬态节点（按最早访问时间升序排空）。
 
-| 队列 $q$ | 有效证据门 `has_evidence(n)` | TTFT 保护基线 $\text{baseline}_q(n)$ |
-|---|---|---|
-| **`struct`** | $\text{shared\_depth}(n) > 0$（链上存在 `share_of >= share_min` 或 `reuse_cross > 0`） | $\text{shared\_depth}(n)$（`floor = 0`） |
-| **`private`** | $\text{reread\_depth}(n) > 0$ 或 $|s.\text{gaps}| \ge 1$ | $\max\bigl(8192,\ \text{reread\_depth}(n)\bigr)$ |
+### 3.2 幽灵队列（Ghost Queue）机制
 
-#### 2. 会话老化两级失效保护
-* **Stage 1 失效**：当路径上所有归属会话均满足 `session_expired == True` 时，有效性开关 $\mathbb{I}[\text{valid}(n)] = 0$，保护基线罚项归零；
-* **Stage 0 回收**：老化节点同时命中 `is_aged(n)`，直接进入 Stage 0 最优先排空（且不写入 Ghost）。
+* **结构与容量**：有界先进先出（FIFO）环形表，仅存储元数据，不占用 KV 显存。默认容量上限等于缓存总 Token 容量的 `1.0×`（亦可扩展为无界模式以评估完整历史记忆的理论上限）。
+* **指纹粒度**：沿前缀路径按块边界计算包含绝对位置与父链上下文的增量哈希指纹。
+* **记录内容**：每条指纹映射至 `(原归属会话标识, 最后访问时间戳)`。
+* **写入策略**：仅当**非老化瞬态节点**在 Stage 0 被淘汰时写入幽灵队列；已老化节点及 Stage 1 淘汰节点均不写入，防止过时噪声污染准入判断。
 
----
+### 3.3 插入时的前缀切分与溯源晋升
 
-### 3.4 面向尾延迟的后悔保护 $R_q^{\text{tail}}$
+当新请求向缓存树插入未命中的后缀节点时：
 
-后悔门在 Stage 1 两队列 $q \in \{\text{struct}, \text{private}\}$ 上独立追踪大重算事件：
-1. **写入侧**：Stage 1 淘汰节点 $v$ 时，登记其断点页内容键哈希，并在滑窗 $W$（默认 `120s`）内累加淘汰量 $E_q(W) += \text{span}$。
-2. **反馈侧**：前缀未完全命中时，设重算量 $\Delta L_{\text{recomp}} = L_{\text{prompt}} - L_{\text{matched}}$；若断点键命中滑窗记录，则：
-   $$G_{\text{event}} = \begin{cases} \Delta L_{\text{recomp}}, & \Delta L_{\text{recomp}} \ge L_{\text{tail}} \ (\text{默认 } 2048\text{ tok}) \\ 0, & \text{otherwise} \end{cases}$$
-   累加 $G_q(W) += G_{\text{event}}$。
-3. **单侧放大乘数 $S_q$（Monotonic Tail Boost）**：
-   $$R_q^{\text{tail}} = \begin{cases} \dfrac{G_q(W)}{E_q(W)}, & E_q(W) \ge E_{\min} \ (\text{默认 } 4096) \\ 0, & \text{otherwise} \end{cases}, \qquad S_q = \text{clip}\bigl(1.0 + \beta \cdot R_q^{\text{tail}},\ 1.0,\ S_{\max}\bigr)$$
-   默认 $\beta = 1.0,\ S_{\max} = 4.0$。
+1. 若该请求所属会话已被确认为多轮私有会话，新后缀直接作为私有节点进入 Stage 1。
+2. 否则，节点先归入瞬态队列，并从前缀向后缀顺序检索幽灵队列，求取**最长连续命中前缀长度 $L_g$**：
+* 若 $L_g = 0$：整节点留驻 Stage 0。
+* 若 $0 < L_g < L_{\text{node}}$：在 $L_g$ 处就地切分，仅将前段 $[0, L_g)$ 晋升，尾段留驻 Stage 0。
+* **跨会话晋升**（当前会话与幽灵记录会话不同）：晋升为共享队列，回填跨会话复用证据，并将原会话与当前会话同时记为共享锚点（强晋升模式；亦可配置为仅标记不设共享锚的弱晋升模式）。
+* **同会话晋升**（当前会话与幽灵记录会话相同）：晋升为私有队列，回填同会话复用证据并将该会话状态提升为多轮私有会话；若该会话尚无间隔样本，则用当前时刻与幽灵记录时刻之差作为首个轮间间隔样本（已有样本时交由正常请求流采样，避免重复计数）。
+
+
 
 ---
 
-### 3.5 Stage 1 淘汰优先级计算公式
+## 四、 阶段一（Stage 1）：预期重算收益密度的统一定价
 
-Stage 1 对全树所有可淘汰叶子 $n \in \mathcal{L}$ 计算单一可比排序键（取 `min` 淘汰）：
+### 4.1 统一定价模型（Recost-Density）
 
-$$\text{key}_1(n) = \Bigl(\tilde{t}_{\text{lat}}(n) + \mathbb{I}[\text{valid}(n)] \cdot S_q \cdot w \cdot \max\bigl(0,\ \text{baseline}_q(n) - \text{remain}(n)\bigr),\ -\text{remain}(n),\ \text{id}(n)\Bigr)$$
+当 Stage 0 排空后，系统对缓存树中所有剩余可驱逐叶子计算统一的可比价值得分，**驱逐得分最低的节点**：
 
-其中 $w = 0.02$；$\mathbb{I}[\text{valid}(n)] = 1$ 当且仅当 `has_evidence(n)` 为真且链上并非所有节点均已 `session_expired`。
+$$\text{Score}(n, t) = \lambda(n, t) \times \Bigl(1 + \frac{D_n + L_n / 2}{L_{\text{cross}}}\Bigr)^{\gamma}$$
+
+该公式由两个物理因子构成：
+
+* **收益项 $\lambda(n, t)$**：节点 $n$ 在当前时刻 $t$ 之后单位时间内的预期命中率（单位：$\text{s}^{-1}$）。
+* **成本项（代价因子）**：叶子节点被驱逐后若再次命中，需要重算其自身的 $L_n$ 个 Token；由于父链仍在缓存中，二次 Prefill 的注意力交叉计算发生在深度 $D_n + 1$ 至 $D_n + L_n$ 之间，叶内平均深度为 $D_n + L_n / 2$，因此单位 Token 的重算代价随前缀深度线性增长。
+
+两者相乘即代表**每保留 1 个 Token 所能带来的预期重算开销节省**。当多个节点得分完全相同时，优先淘汰深度更深、更靠叶端的节点，从而保护浅层共享主干。
+$L_{\text{cross}}$ 是 Transformer Prefill 阶段的**算力交叉长度（Crossover Length）**——即单个 Token 的 **Attention 计算开销**刚好等于**线性层（FFN + QKV/O 投影）计算开销**时的上下文长度。
+
+### 1. 物理推导
+
+在 Prefill 阶段，重算一个位于深度 $D_n$、长度为 $L_n$ 的节点，其总计算量（FLOPs）由两部分组成：
+
+* **线性层开销（与长度呈线性）**：每个 Token 的计算量是常数 $c_{\text{lin}} \approx 2 N_{\text{FFN}}$，总开销为 $L_n \cdot c_{\text{lin}}$。
+* **因果注意力开销（与深度呈二次）**：位于位置 $p$ 的 Token 需要和前面 $p$ 个 Token 做 $QK^T$ 和 $AV$，单 Token 单位上下文开销为 $c_{\text{attn}} = 4 \cdot n_{\text{layers}} \cdot d_{\text{model}}$，整段平均深度为 $D_n + L_n/2$，总开销为 $L_n \cdot c_{\text{attn}} \cdot (D_n + L_n/2)$。
+
+将总计算量除以占用的显存空间 $L_n$，得到**单位 Token 的重算代价**：
+
+
+$$\text{Cost}_{\text{per-tok}} = c_{\text{lin}} + c_{\text{attn}} \cdot \left(D_n + \frac{L_n}{2}\right) = c_{\text{lin}} \left(1 + \frac{D_n + L_n/2}{L_{\text{cross}}}\right)$$
+
+其中，定义交叉长度为：
+
+
+$$L_{\text{cross}} = \frac{c_{\text{lin}}}{c_{\text{attn}}} \approx \frac{N_{\text{FFN}}}{2 \cdot n_{\text{layers}} \cdot d_{\text{model}}}$$
+
+### 2. 在定价公式里的直观含义
+
+* **浅前缀（$D_n + L_n/2 \ll L_{\text{cross}}$）**：分数项趋近于 $0$，代价因子 $\approx 1$。此时线性层占主导，浅层 Token 和深层 Token 的单位重算代价几乎一样，淘汰主要看回访率 $\lambda$。
+* **深前缀（$D_n + L_n/2 \ge L_{\text{cross}}$）**：分数项 $\ge 1$，代价因子开始显著放大。此时 Attention 成为瓶颈，深层节点每踢掉 1 个 Token，未来重算的算力代价成倍飙升，公式会自动给深层前缀加权保护。
+
+### 3. 典型数值参考
+
+$L_{\text{cross}}$ 是**由模型结构决定的物理常数**（若考虑硬件上 FlashAttention 与 GEMM 的实际算力利用率差异，实测有效值通常会比纯 FLOPs 理论值略小）：
+
+* **Llama-3-8B / Qwen2.5-7B**（$N \approx 7\text{B},\ n_{\text{layers}}=32,\ d_{\text{model}}=4096$）：理论 FLOPs 交叉点约 **$26\text{K}$ Token**，实测延迟拐点通常在 **$8\text{K}\text{–}16\text{K}$ Token** 左右。
+* **Qwen2.5-32B / Llama-3-70B**：由于 $d_{\text{model}}$ 和 FFN 宽度更大，理论交叉点会相应后移至 **$40\text{K}\text{–}60\text{K}$ Token** 量级。
+### 4.2 三类节点的预期命中率（$\lambda$）估计
+
+#### 1. 私有会话节点：基于经验生存函数的回访估计
+
+$$\lambda_{\text{priv}} = \frac{S(el)}{\mathbb{E}[T - el \mid T > el] + \varepsilon}$$
+
+* $el$ 为该会话当前的闲置时长。
+* $S(el)$ 为基于该会话近期轮间间隔滑动窗口（默认 8 条）计算的经验生存函数，即历史间隔大于 $el$ 的样本占比。
+* 分母为严格条件期望剩余等待时间（所有大于 $el$ 的历史间隔与 $el$ 差值的均值）。当 $el$ 超过全部历史间隔时，说明会话大概率已终结，此时 $S(el) = 0$，$\lambda_{\text{priv}}$ 自然归零，死会话会被迅速排至淘汰队首。
+* 若会话尚无间隔样本，则退化为冷启动先验模型。
+
+该建模使临近回访的慢节奏多轮会话（生存概率高、剩余等待短）的 $\lambda$ 自动升高，无需任何人工设计的风险率补丁。
+假设有一个多轮对话会话，系统滑窗记录了它最近 5 轮的思考间隔（`gaps`）：
+
+$$\text{gaps} = [15\text{s},\ 25\text{s},\ 30\text{s},\ 40\text{s},\ 50\text{s}] \qquad (N = 5,\ \varepsilon = 1.0\text{s})$$
+
+套用公式 $\lambda_{\text{priv}} = \frac{S(el)}{\mathbb{E}[T - el \mid T > el] + \varepsilon}$，我们看随着会话闲置时长 $el$ 增加，它的得分如何变化：
+
+---
+
+### 1. 刚聊完（$el = 0\text{s}$）
+
+* **满足 $g > 0$ 的样本**：全部 5 个 $\{15, 25, 30, 40, 50\}$
+* **生存概率 $S(0)$**：$5 / 5 = 1.0$
+* **条件平均剩余等待**：$(15 + 25 + 30 + 40 + 50) / 5 = 32\text{s}$
+* **结果**：
+
+$$\lambda_{\text{priv}} = \frac{1.0}{32 + 1} \approx \mathbf{0.0303\ \text{s}^{-1}}$$
+
+
+
+### 2. 临近下一轮回访（$el = 14\text{s}$）
+
+* **满足 $g > 14$ 的样本**：依然是全部 5 个 $\{15, 25, 30, 40, 50\}$
+* **生存概率 $S(14)$**：$5 / 5 = 1.0$
+* **条件平均剩余等待**：$[(15-14) + (25-14) + (30-14) + (40-14) + (50-14)] / 5 = (1 + 11 + 16 + 26 + 36) / 5 = 18\text{s}$
+* **结果**：
+
+$$\lambda_{\text{priv}} = \frac{1.0}{18 + 1} \approx \mathbf{0.0526\ \text{s}^{-1}} \quad (\text{比刚聊完时更高！})$$
+
+
+
+### 3. 超过中位数，但仍在历史区间内（$el = 35\text{s}$）
+
+* **满足 $g > 35$ 的样本**：只剩 2 个 $\{40, 50\}$
+* **生存概率 $S(35)$**：$2 / 5 = 0.4$
+* **条件平均剩余等待**：$[(40-35) + (50-35)] / 2 = (5 + 15) / 2 = 10\text{s}$
+* **结果**：
+
+$$\lambda_{\text{priv}} = \frac{0.4}{10 + 1} \approx \mathbf{0.0364\ \text{s}^{-1}}$$
+
+
+
+### 4. 超过全部历史间隔（$el = 55\text{s}$）
+
+* **满足 $g > 55$ 的样本**：空集 $\emptyset$
+* **生存概率 $S(55)$**：$0 / 5 = 0$
+* **结果**：
+
+$$\lambda_{\text{priv}} = \mathbf{0\ \text{s}^{-1}} \quad (\text{归零，在 Stage 1 排至淘汰队首})$$
+
+
+
+---
+#### 2. 跨会话共享节点：累计跨会话命中密度
+
+$$\lambda_{\text{struct}} = \frac{C_{\text{cross}}(n)}{t - t_{\text{first}}(n) + \varepsilon}$$
+
+* $C_{\text{cross}}(n)$ 为节点累计的跨会话复用次数。
+* $t_{\text{first}}(n)$ 为节点首次被外部会话命中的单调时间戳（节点分裂时，父节点继承所有子节点中最早的首次命中时刻）。
+* 尚未积累跨会话命中记录的新晋共享节点，退化为冷启动先验模型。
+
+#### 3. 冷启动 / 无历史节点：带尺度底座的无记忆先验
+
+$$\lambda_{\text{cold}} = \frac{p_0}{T_{\text{cold}} + el + \varepsilon}$$
+
+* $el$ 为节点的闲置时长。无历史统计时，定价排序自然退化为**深度加权 LRU**。
+* 引入典型回访尺度底座 $T_{\text{cold}}$ 的目的在于量纲对齐：$p_0$ 表示总回访概率而非瞬时命中率，若不加底座，在 $el \approx 0$ 时会产生虚高的瞬时得分，压倒对深层活跃长会话的保护。
+
+---
+
+## 五、 核心超参数汇总
+
+整个 Stage 1 统一定价体系仅依赖 5 个具有明确物理意义的超参数：
+
+| 数学符号 | 默认值 | 取值约束 | 物理含义 |
+| --- | --- | --- | --- |
+| $p_0$ | `0.2` | $(0, 1]$ | 冷启动节点的无记忆总回访先验概率 |
+| $T_{\text{cold}}$ | `120 s` | $\ge 0$ | 冷启动节点的典型回访时间尺度底座，用于消除 $el \approx 0$ 时的量纲失真 |
+| $\varepsilon$ | `1.0 s` | $> 0$ | 时间平滑项，防止剩余等待时间或闲置时长趋近于 0 时发生数值爆炸 |
+| $L_{\text{cross}}$ | `16,384` | $> 0$ | 注意力交叉计算的基准长度，作为代价因子的归一化尺度 |
+| $\gamma$ | `1.0` | $\ge 1$ | 代价凸放大指数：$\gamma=1$ 严格对齐平均重算代价；$\gamma>1$ 向长链深层节点提供超线性保护，进一步压低尾部延迟（P90） |
+
+![alt text](image-3-1.png)

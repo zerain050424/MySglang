@@ -63,10 +63,10 @@ def _ensure_sys_path() -> None:
 
 
 def _import_or_stub(name: str, factory) -> Tuple[Any, bool]:
-    """优先尝试真实模块，仅捕获 ImportError 后再退化为替身。"""
+    """优先尝试真实模块，仅捕获 ImportError/RuntimeError 后再退化为替身。"""
     try:
         return importlib.import_module(name), False
-    except ImportError as exc:
+    except (ImportError, RuntimeError) as exc:
         for mod in [m for m in sys.modules if m == name or m.startswith(name + ".")]:
             del sys.modules[mod]
         _STUB_REASONS[name] = f"{type(exc).__name__}: {exc}".splitlines()[0]

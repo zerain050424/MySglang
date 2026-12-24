@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import zlib
 from array import array
 from collections import defaultdict
 from typing import Dict, List, Sequence
@@ -57,8 +58,12 @@ def load_m2_sessions(
     max_requests: int = -1,
     time_scale: float = 1.0,
     use_source_as_task: bool = True,
+    session_downsample_k: int = 1,
+    session_downsample_mod: int = 0,
 ) -> List[Session]:
     """从 M2 紧凑 JSONL 文件加载并按 session_id 聚合成 Session 列表。"""
+    if session_downsample_k < 1:
+        raise ValueError(f"session_downsample_k 必须 >= 1，got {session_downsample_k}")
     grouped: Dict[str, List[Turn]] = defaultdict(list)
     tasks: Dict[str, str] = {}
 
@@ -71,6 +76,9 @@ def load_m2_sessions(
                 continue
             row = json.loads(line)
             sid = str(row["session_id"])
+            if session_downsample_k > 1:
+                if (zlib.crc32(sid.encode("utf-8")) % session_downsample_k) != session_downsample_mod:
+                    continue
             t = float(row["timestamp_s"]) * float(time_scale)
             prompt = expand_hash_ids(
                 row["hash_ids"],

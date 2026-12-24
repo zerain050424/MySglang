@@ -29,8 +29,9 @@ class RequestRecord:
     response_token: int = 0
     total_cost: float = 0.0
     saved_cost: float = 0.0
-    # 到达调度时刻，不参与 line() 指纹计算，供排队延迟统计直接读取。
+    # 到达调度时刻与首字完成时刻，不参与 line() 指纹计算，供排队与 TTFT 统计读取。
     arrival_t: Optional[float] = None
+    first_token_t: Optional[float] = None
 
     @property
     def hit_rate(self) -> float:

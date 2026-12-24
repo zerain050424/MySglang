@@ -307,10 +307,22 @@ PLAN.md
 .pi/todos/eaf23fc9.md
 .pi/todos/eff684f9.md
 .pi/todos/fd68bb3b.md
-.gitignore
 
 # graphify 工具输出（本地缓存，不入库）
 graphify-out/
 
 # FrequenceExp generated traces (large, reproducible via generator scripts)
 Heter-Bench/FrequenceExp/data/**/*.jsonl
+
+
+# Heter-Bench large trace archives, results, generated mixes, and drafts
+Heter-Bench/TaskData/*.tar.gz
+Heter-Bench/TaskData/**/*.tar.gz
+Heter-Bench/RealGPU_Results/
+Heter-Bench/RealGPU_Results_v2/
+Heter-Bench/MIXSCALETRACE/
+Heter-Bench/radix_story/out/
+Heter-Bench/radix_story/*.zip
+Heter-Bench/recency/result/
+Heter-Bench/*draft-unverified*
+*:Zone.Identifier
