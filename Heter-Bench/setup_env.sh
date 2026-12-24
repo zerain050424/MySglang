@@ -18,7 +18,8 @@
 #   bash Heter-Bench/setup_env.sh --check-only   # 只探测 + 自检，不装、不解压、不写文件
 #   bash Heter-Bench/setup_env.sh --no-install   # 跳过 uv/pip/apt 安装（也不建 venv）
 #   bash Heter-Bench/setup_env.sh --no-uv        # 不用 uv，直接用系统 python + pip
-#   bash Heter-Bench/setup_env.sh --venv DIR     # 虚拟环境目录（默认 $REPO/.venv = code/HeterCache/.venv）
+#   bash Heter-Bench/setup_env.sh --venv DIR     # 虚拟环境目录（默认 $REPO/.venv，
+#                                                # 服务器上即 ~/code/HeterCache/MySglang/.venv）
 #   bash Heter-Bench/setup_env.sh --no-trace     # 不解压 trace
 #   bash Heter-Bench/setup_env.sh --skip-tests   # 跳过 M2 单元测试（约 30s）
 #   bash Heter-Bench/setup_env.sh --apt          # 缺系统包时自动 apt-get install（需 root）
@@ -63,7 +64,7 @@ while [ $# -gt 0 ]; do
     --apt)          DO_APT=1; shift ;;
     --trace-root)   TRACE_ROOT="${2:?--trace-root 需要一个目录}"; shift 2 ;;
     --records-root) RECORDS_ROOT="${2:?--records-root 需要一个目录}"; shift 2 ;;
-    -h|--help)      sed -n '2,31p' "$0"; exit 0 ;;
+    -h|--help)      sed -n '2,34p' "$0"; exit 0 ;;
     *)              echo "未知参数：$1（--help 看用法）" >&2; exit 2 ;;
   esac
 done

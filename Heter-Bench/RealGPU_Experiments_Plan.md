@@ -105,6 +105,12 @@
 
 > 不在文档中保存任何服务器 IP 或密码。
 
+0. **环境安装与自检**（[setup_env.sh](file:///home/rain/MySglang/Heter-Bench/setup_env.sh)，服务器仓库根为 `~/code/HeterCache/MySglang`）：
+   ```bash
+   bash Heter-Bench/setup_env.sh --apt   # uv venv → 19 个依赖 → native_hash → 解压 trace → 自检
+   source Heter-Bench/sim_env.sh         # 导出 PYTHON / TRACE_ROOT / RECORDS_ROOT / WORKERS
+   ```
+   虚拟环境建在 `$REPO/.venv`（`~/code/HeterCache/MySglang/.venv`）；**不要**在 venv 里装 `transformers`（sglang 导入链会去调它，版本不对直接报错；仿真用 `bootstrap` 替身兜）。
 1. **上传与解压数据**：本地备份包位于 `Heter-Bench/TaskData/traces4.tar.gz`（259 MB，SHA-256：`651eff1eb02168ea76268b5365646f138bd91db0cdfd1978e8a30a40f5aeb18e`），解压至 `$TRACE_ROOT`（默认 `/root/eval_data/traces`）。
 2. **本地 / 远端单元测试**：
    ```bash
