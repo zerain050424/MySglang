@@ -72,7 +72,7 @@ def _plot_sweep_panel(
         for k in keys:
             cell = summary[f"{profile_id}__heter_omni_mix__{key_prefix}{k}"]
             ys.append(float(cell[arm]["hit_rate_pct"]))
-            errs.append(_get_std(cell[arm], "hit_rate_pct"))
+            errs.append(0.0)  # 误差棒关闭
         all_ys.extend(ys)
         kw = line_kwargs(arm, show_markers=True)
         if any(e > 0 for e in errs):

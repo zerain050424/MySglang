@@ -2,9 +2,9 @@
 """Plot Heter-Mix (heter_omni_mix, affinity) pooled evaluation figures.
 
 Emits per-model 2x2 figure `fig_eval_omni_{14b,32b}.{pdf,png}`:
-  (a) Token Hit Ratio (%) with +/-std error bars when multi-shard
+  (a) Token Hit Ratio (%)
   (b) P90 TTFT (truthful auto-unit: ms when max < 2000 ms, else s)
-  (c) Multi-Threshold SLO Goodput Curve (200 ms - 5 s) incl. Belady OPT
+  (c) Whole-Chain Loss (%)
   (d) Hit Ratio by Turn Depth (T1, 2-3, 4-7, 8-15, 16+)
 plus a clean Compute-Savings Ratio (CSR%) comparison figure `fig_eval_omni_csr.{pdf,png}`.
 """
@@ -33,10 +33,8 @@ from plot_style import (  # noqa: E402
     style_ax,
 )
 
-OMNI_ARMS: Tuple[str, ...] = ("lru", "fifo", "tlru", "slru", "lfu", "heter_cache", "opt")
+OMNI_ARMS: Tuple[str, ...] = ("lru", "fifo", "tlru", "slru", "lfu", "heter_cache")
 TURN_BUCKETS: Tuple[str, ...] = ("1", "2-3", "4-7", "8-15", "16+")
-SLO_MS: Tuple[int, ...] = (200, 500, 1000, 2000, 5000)
-SLO_LABELS: Tuple[str, ...] = ("200ms", "500ms", "1s", "2s", "5s")
 PROFILE_STEMS: Dict[str, str] = {
     "h100_qwen25_14b_fp8": "14b",
     "h100_qwen25_32b_fp8": "32b",
@@ -120,28 +118,6 @@ def _draw_bar_panel(
     style_ax(ax, grid_axis="y")
 
 
-def _draw_slo_panel(ax: Any, cell_summary: Dict[str, Any], arms: List[str], *, title: str) -> None:
-    import numpy as np
-
-    xs = np.arange(len(SLO_MS))
-    all_ys: List[float] = []
-    for arm in arms:
-        gp = cell_summary[arm].get("goodput_pct", {})
-        ys = [float(gp.get(str(s), 0.0)) for s in SLO_MS]
-        all_ys.extend(ys)
-        ax.plot(xs, ys, **line_kwargs(arm, show_markers=True))
-
-    lo = max(0.0, min(all_ys, default=0.0) - 5.0)
-    hi = min(102.0, max(all_ys, default=100.0) + 4.0)
-    ax.set_title(title, pad=6)
-    ax.set_ylabel("Goodput (%)")
-    ax.set_xlabel("TTFT SLO Threshold")
-    ax.set_ylim(lo, hi)
-    ax.set_xticks(xs)
-    ax.set_xticklabels(SLO_LABELS)
-    style_ax(ax, grid_axis="y")
-
-
 def _draw_turn_panel(ax: Any, cell_buckets: Dict[str, Any], arms: List[str], *, title: str) -> None:
     import numpy as np
 
@@ -175,10 +151,11 @@ def _plot_profile(
 
     arms = [a for a in OMNI_ARMS if a in cell_summary]
     hits = [float(cell_summary[a]["hit_rate_pct"]) for a in arms]
-    hit_errs = [_get_std(cell_summary[a], "hit_rate_pct") for a in arms]
+    hit_errs = None  # 误差棒关闭
     p90_raw = [float(cell_summary[a]["ttft_p90_ms"]) for a in arms]
-    p90_raw_err = [_get_std(cell_summary[a], "ttft_p90_ms") for a in arms]
+    p90_raw_err = [0.0 for a in arms]
     p90_vals, p90_errs, p90_unit, p90_fmt = _auto_latency(p90_raw, p90_raw_err)
+    wcls = [float(cell_summary[a]["whole_chain_loss_pct"]) for a in arms]
 
     fig, axes = plt.subplots(
         2,
@@ -205,7 +182,15 @@ def _plot_profile(
         ylabel=f"P90 TTFT ({p90_unit})",
         fmt=p90_fmt,
     )
-    _draw_slo_panel(axes[1, 0], cell_summary, arms, title=f"{panel_labels[2]} SLO Goodput Curve (%)")
+    _draw_bar_panel(
+        axes[1, 0],
+        arms,
+        wcls,
+        None,
+        title=f"{panel_labels[2]} Whole-Chain Loss (%)",
+        ylabel="WCL (%)",
+        fmt="{:.1f}",
+    )
     _draw_turn_panel(axes[1, 1], cell_buckets, arms, title=f"{panel_labels[3]} Hit Ratio by Turn Depth (%)")
 
     handles = [
@@ -218,7 +203,7 @@ def _plot_profile(
         for a in arms
     ]
     labels = [ARM_STYLES[a]["label"] for a in arms]
-    add_shared_legend(fig, handles, labels, ncol=4, y=1.04, fontsize=6.8)
+    add_shared_legend(fig, handles, labels, ncol=6, y=1.01, fontsize=6.8)
 
     out_pdf = save_taco_fig(fig, out_dir / f"{out_stem}.pdf", png_preview=True)
     plt.close(fig)
@@ -246,7 +231,7 @@ def _plot_csr_summary(
         if len(arms) > len(arms_legend):
             arms_legend = arms
         vals = [float(cell[a].get("compute_savings_ratio_pct", 0.0)) for a in arms]
-        errs = [_get_std(cell[a], "compute_savings_ratio_pct") for a in arms]
+        errs = None
         label = chr(ord("a") + idx)
         _draw_bar_panel(
             axes[idx],
@@ -267,7 +252,7 @@ def _plot_csr_summary(
         )
         for a in arms_legend
     ]
-    add_shared_legend(fig, handles, [ARM_STYLES[a]["label"] for a in arms_legend], ncol=4, y=1.03, fontsize=6.8)
+    add_shared_legend(fig, handles, [ARM_STYLES[a]["label"] for a in arms_legend], ncol=6, y=1.03, fontsize=6.8)
     out_pdf = save_taco_fig(fig, out_dir / "fig_eval_omni_csr.pdf", png_preview=True)
     plt.close(fig)
     return out_pdf

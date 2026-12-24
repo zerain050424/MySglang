@@ -4,8 +4,8 @@
 Panels:
   (a) Token Hit Ratio (%)
   (b) P90 TTFT (auto-scaled truthfully: ms when max < 2000 ms, else s)
-  (c) Whole-Chain Loss (%)
-  (d) Multi-Threshold SLO Goodput Curve (200 ms - 5 s)
+  (c) P99 TTFT (auto-scaled truthfully: ms when max < 2000 ms, else s)
+  (d) Whole-Chain Loss (%)
 
 Zero hardcoded overrides or cross-scale unit mismatches.
 """
@@ -30,14 +30,11 @@ from plot_style import (  # noqa: E402
     annotate_gain,
     apply_taco_style,
     bar_kwargs,
-    line_kwargs,
     save_taco_fig,
     style_ax,
 )
 
 BAILIAN_ARMS: Tuple[str, ...] = ("lru", "fifo", "tlru", "slru", "lfu", "heter_cache")
-SLO_MS: Tuple[int, ...] = (200, 500, 1000, 2000, 5000)
-SLO_LABELS: Tuple[str, ...] = ("200ms", "500ms", "1s", "2s", "5s")
 PROFILE_STEMS: Dict[str, str] = {
     "h100_qwen25_14b_fp8": "14b",
     "h100_qwen25_32b_fp8": "32b",
@@ -112,26 +109,11 @@ def _draw_bar_panel(
     style_ax(ax, grid_axis="y")
 
 
-def _draw_slo_curve(ax: Any, cell_data: Dict[str, Any], *, title: str) -> None:
-    import numpy as np
-
-    xs = np.arange(len(SLO_MS))
-    all_ys: List[float] = []
-    for arm in BAILIAN_ARMS:
-        gp = cell_data[arm].get("goodput_pct", {})
-        ys = [float(gp.get(str(s), 0.0)) for s in SLO_MS]
-        all_ys.extend(ys)
-        ax.plot(xs, ys, **line_kwargs(arm, show_markers=True))
-
-    lo = max(0.0, min(all_ys, default=0.0) - 5.0)
-    hi = min(102.0, max(all_ys, default=100.0) + 4.0)
-    ax.set_title(title, pad=6)
-    ax.set_ylabel("Goodput (%)")
-    ax.set_xlabel("TTFT SLO Threshold")
-    ax.set_ylim(lo, hi)
-    ax.set_xticks(xs)
-    ax.set_xticklabels(SLO_LABELS)
-    style_ax(ax, grid_axis="y")
+def _latency_callout(raw_ms: List[float]) -> str:
+    if raw_ms[-1] > 0 and raw_ms[0] / raw_ms[-1] >= 1.5:
+        return f"{raw_ms[0] / raw_ms[-1]:.2f}$\\times$"
+    drop = (raw_ms[0] - raw_ms[-1]) / max(1e-6, raw_ms[0]) * 100.0
+    return f"{-drop:+.1f}%"
 
 
 def _plot_profile(
@@ -147,15 +129,14 @@ def _plot_profile(
     hits = [float(cell_data[a]["hit_rate_pct"]) for a in BAILIAN_ARMS]
     p90_raw_ms = [float(cell_data[a]["ttft_p90_ms"]) for a in BAILIAN_ARMS]
     p90_vals, p90_unit, p90_fmt = _auto_latency(p90_raw_ms)
+    p99_raw_ms = [float(cell_data[a]["ttft_p99_ms"]) for a in BAILIAN_ARMS]
+    p99_vals, p99_unit, p99_fmt = _auto_latency(p99_raw_ms)
     wcls = [float(cell_data[a]["whole_chain_loss_pct"]) for a in BAILIAN_ARMS]
 
     hit_diff = hits[-1] - hits[0]
     wcl_drop = (wcls[0] - wcls[-1]) / max(1e-6, wcls[0]) * 100.0
-    if p90_raw_ms[-1] > 0 and p90_raw_ms[0] / p90_raw_ms[-1] >= 1.5:
-        p90_callout = f"{p90_raw_ms[0] / p90_raw_ms[-1]:.2f}$\\times$"
-    else:
-        p90_drop = (p90_raw_ms[0] - p90_raw_ms[-1]) / max(1e-6, p90_raw_ms[0]) * 100.0
-        p90_callout = f"{-p90_drop:+.1f}%"
+    p90_callout = _latency_callout(p90_raw_ms)
+    p99_callout = _latency_callout(p99_raw_ms)
 
     fig, axes = plt.subplots(
         2,
@@ -184,17 +165,21 @@ def _plot_profile(
     )
     _draw_bar_panel(
         axes[1, 0],
+        p99_vals,
+        title=f"{panel_labels[2]} TTFT P99 ({p99_unit})",
+        ylabel=f"P99 TTFT ({p99_unit})",
+        fmt=p99_fmt,
+        callout_text=p99_callout,
+        callout_color="#8C3D00",
+    )
+    _draw_bar_panel(
+        axes[1, 1],
         wcls,
-        title=f"{panel_labels[2]} Whole-Chain Loss (%)",
+        title=f"{panel_labels[3]} Whole-Chain Loss (%)",
         ylabel="WCL (%)",
         fmt="{:.1f}",
         callout_text=f"{-wcl_drop:+.1f}%",
         callout_color="#8C3D00",
-    )
-    _draw_slo_curve(
-        axes[1, 1],
-        cell_data,
-        title=f"{panel_labels[3]} SLO Goodput Curve (%)",
     )
 
     handles = [

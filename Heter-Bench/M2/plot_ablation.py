@@ -5,7 +5,7 @@ Reads `<results-root>/e4_ablation/summary_pooled.json` and `buckets_pooled.json`
 (falling back to `summary.json` / `buckets.json`).
 Panels:
   (a) Heter-Mix: Token Hit Ratio & Compute-Savings Ratio (%)
-  (b) Heter-Mix: P99 TTFT (auto-scaled truthfully: ms or s)
+  (b) Heter-Mix: P90 TTFT (auto-scaled truthfully: ms or s)
   (c) Heter-Mix: 60-300s Inter-Turn Gap Hit Ratio (%)
   (d) Bailian: Overall & Turn 8+ Hit Ratio (%)
 """
@@ -233,11 +233,11 @@ def main() -> None:
     hm_vars = [v for v in ABL_VARIANTS if v in hm_sum]
     b_vars = [v for v in ABL_VARIANTS if v in b_sum]
 
-    p99_raw_ms = [float(hm_sum[v]["ttft_p99_ms"]) for v in hm_vars]
-    if max(p99_raw_ms, default=0.0) < 2000.0:
-        p99_vals, p99_unit, p99_fmt = p99_raw_ms, "ms", "{:.1f}"
+    p90_raw_ms = [float(hm_sum[v]["ttft_p90_ms"]) for v in hm_vars]
+    if max(p90_raw_ms, default=0.0) < 2000.0:
+        p90_vals, p90_unit, p90_fmt = p90_raw_ms, "ms", "{:.1f}"
     else:
-        p99_vals, p99_unit, p99_fmt = [x / 1000.0 for x in p99_raw_ms], "s", "{:.1f}"
+        p90_vals, p90_unit, p90_fmt = [x / 1000.0 for x in p90_raw_ms], "s", "{:.1f}"
 
     fig, axes = plt.subplots(2, 2, figsize=(TACO_TEXTWIDTH_IN, 3.55))
     fig.subplots_adjust(left=0.09, right=0.99, top=0.87, bottom=0.16, wspace=0.25, hspace=0.84)
@@ -246,10 +246,10 @@ def main() -> None:
     _draw_5var_panel(
         axes[0, 1],
         hm_vars,
-        p99_vals,
-        title=f"(b) Heter-Mix: P99 TTFT ({p99_unit})",
-        ylabel=f"P99 TTFT ({p99_unit})",
-        fmt=p99_fmt,
+        p90_vals,
+        title=f"(b) Heter-Mix: P90 TTFT ({p90_unit})",
+        ylabel=f"P90 TTFT ({p90_unit})",
+        fmt=p90_fmt,
     )
     _draw_5var_panel(
         axes[1, 0],
