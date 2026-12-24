@@ -328,3 +328,6 @@ Heter-Bench/radix_story/*.zip
 Heter-Bench/recency/result/
 Heter-Bench/*draft-unverified*
 *:Zone.Identifier
+
+# 例外：traces4.tar.gz 走 git-lfs 入库（见 .gitattributes）
+!Heter-Bench/TaskData/traces4.tar.gz
