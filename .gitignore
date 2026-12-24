@@ -320,6 +320,8 @@ Heter-Bench/TaskData/*.tar.gz
 Heter-Bench/TaskData/**/*.tar.gz
 Heter-Bench/RealGPU_Results/
 Heter-Bench/RealGPU_Results_v2/
+# setup_env.sh 生成的本机环境文件（含绝对路径）
+Heter-Bench/sim_env.sh
 Heter-Bench/MIXSCALETRACE/
 Heter-Bench/radix_story/out/
 Heter-Bench/radix_story/*.zip
