@@ -224,9 +224,17 @@ def _build_live_jobs(
     profiles = [p.strip() for p in args.profiles.split(",") if p.strip()]
     datasets = [d.strip() for d in args.datasets.split(",") if d.strip()]
     heter_mods = _parse_int_list(args.heter_mods) if args.heter_mods.strip() else [0]
+    mem_frac_override = float(getattr(args, "mem_fraction", 0.0) or 0.0)
+
+    def _effective_mem_cap(prof: HardwareModelProfile) -> Tuple[float, int]:
+        if mem_frac_override > 0.0:
+            return mem_frac_override, capacity_for_mem_fraction(prof, mem_frac_override)
+        return prof.mem_fraction_static, prof.capacity
+
     if args.group == "e1_main":
         for pid in profiles:
             prof = profiles_map[pid]
+            eff_mf, eff_cap = _effective_mem_cap(prof)
             for ds in datasets:
                 base_id = f"{pid}__{ds}__affinity"
                 mods = heter_mods if ds == "heter_omni_mix" else [0]
@@ -237,8 +245,8 @@ def _build_live_jobs(
                         profile_id=pid,
                         ds=ds,
                         mapping="affinity",
-                        mem_fraction=prof.mem_fraction_static,
-                        cap=prof.capacity,
+                        mem_fraction=eff_mf,
+                        cap=eff_cap,
                         rho=target_rho,
                         arm_list=[(a, a, None) for a in arms],
                         mod=mod,
@@ -271,6 +279,7 @@ def _build_live_jobs(
         rhos = _parse_float_list(args.rho_grid)
         for pid in profiles:
             prof = profiles_map[pid]
+            eff_mf, eff_cap = _effective_mem_cap(prof)
             for ds in datasets:
                 mods = heter_mods if ds == "heter_omni_mix" else [0]
                 multi = len(mods) > 1
@@ -283,8 +292,8 @@ def _build_live_jobs(
                             profile_id=pid,
                             ds=ds,
                             mapping="fixed_k_rho",
-                            mem_fraction=prof.mem_fraction_static,
-                            cap=prof.capacity,
+                            mem_fraction=eff_mf,
+                            cap=eff_cap,
                             rho=rho,
                             arm_list=[(a, a, None) for a in arms],
                             mod=mod,
@@ -295,6 +304,7 @@ def _build_live_jobs(
         variants = [v.strip() for v in args.ablation_arms.split(",") if v.strip()]
         for pid in profiles:
             prof = profiles_map[pid]
+            eff_mf, eff_cap = _effective_mem_cap(prof)
             all_vars = ablation_variants(prof.attn_cross_tokens)
             arm_list = [(v, "heter_cache", all_vars[v]) for v in variants]
             for ds in datasets:
@@ -307,8 +317,8 @@ def _build_live_jobs(
                         profile_id=pid,
                         ds=ds,
                         mapping="affinity",
-                        mem_fraction=prof.mem_fraction_static,
-                        cap=prof.capacity,
+                        mem_fraction=eff_mf,
+                        cap=eff_cap,
                         rho=target_rho,
                         arm_list=arm_list,
                         mod=mod,
@@ -854,7 +864,13 @@ def _find_record_file(
     mod = int(meta.get("mod", 0))
     # Map anchor points back to e1_main cell naming.
     if group == "e4_ablation" and arm_key == "full":
-        cands = [f"{pid}__{ds}__affinity__m{mod}", f"{pid}__{ds}__affinity"]
+        mf = float(meta["mem_fraction_static"])
+        cands = [
+            f"{pid}__{ds}__affinity__m{mod}",
+            f"{pid}__{ds}__affinity",
+            f"{pid}__{ds}__f{mf:.2f}__m{mod}",
+            f"{pid}__{ds}__f{mf:.2f}",
+        ]
         for cid in cands:
             p = anchor_e1_dir / cid / "heter_cache.records.jsonl"
             if p.is_file():
@@ -1030,6 +1046,7 @@ def main() -> None:
     parser.add_argument("--arms", default=",".join(LIVE_ARMS))
     parser.add_argument("--ablation-arms", default=",".join(NON_FULL_ABLATION_ARMS))
     parser.add_argument("--heter-mods", default="0,1,2")
+    parser.add_argument("--mem-fraction", type=float, default=0.0, help="Override mem_fraction_static for e1_main/e3_rho_sweep/e4_ablation when > 0.")
     parser.add_argument("--mem-fractions", default="0.5,0.6,0.7,0.9")
     parser.add_argument("--rho-grid", default="0.40,0.55,0.80,0.90")
     parser.add_argument("--target-rho", type=float, default=0.65)

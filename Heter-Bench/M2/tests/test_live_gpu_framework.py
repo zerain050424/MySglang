@@ -39,6 +39,8 @@ from run_live_gpu import (  # noqa: E402
     LIVE_ARMS,
     NON_FULL_ABLATION_ARMS,
     _build_live_jobs,
+    _find_record_file,
+    _policy_config_for_arm,
     group_jobs_for_server,
 )
 
@@ -190,6 +192,42 @@ def test_live_gpu_job_matrix_counts_and_grouping():
     assert len(group_jobs_for_server(j1)) == 10
     # e4_ablation: 1 model x 4 configs = 4 server launches (instead of 16!)
     assert len(group_jobs_for_server(j4)) == 4
+
+
+def test_mem_fraction_override_tlru_config_and_f_anchor_lookup(tmp_path: pathlib.Path):
+    # tlru config must always satisfy threshold > next_prompt_estimate
+    tlru_cfg = _policy_config_for_arm("tlru", HW_PROFILES["a100_qwen25_7b_bf16"])
+    assert tlru_cfg == {"threshold": 2048, "next_prompt_estimate": 256}
+
+    # --mem-fraction overrides e1_main / e4_ablation capacity cleanly
+    j_e4, m_e4 = _build_live_jobs(
+        _make_live_args(
+            "e4_ablation",
+            profiles="a100_qwen25_7b_bf16",
+            datasets="heter_omni_mix",
+            heter_mods="0",
+            mem_fraction=0.30,
+        ),
+        HW_PROFILES,
+    )
+    assert all(j["mem_fraction_static"] == 0.30 for j in j_e4)
+    cell_meta = next(iter(m_e4.values()))
+    assert cell_meta["capacity"] < HW_PROFILES["a100_qwen25_7b_bf16"].capacity
+
+    # _find_record_file must locate pilot_7b_tight's __f0.30/heter_cache.records.jsonl as full anchor
+    anchor_dir = tmp_path / "pilot_7b_tight"
+    f30_file = anchor_dir / "a100_qwen25_7b_bf16__heter_omni_mix__f0.30" / "heter_cache.records.jsonl"
+    f30_file.parent.mkdir(parents=True)
+    f30_file.write_text("", encoding="utf-8")
+    found = _find_record_file(
+        tmp_path / "e4",
+        anchor_dir,
+        "e4_ablation",
+        "a100_qwen25_7b_bf16__heter_omni_mix__affinity__ablation",
+        "full",
+        cell_meta,
+    )
+    assert found == f30_file
 
 
 def test_live_gpu_end_to_end_mock_server_and_resume(tmp_path: pathlib.Path):

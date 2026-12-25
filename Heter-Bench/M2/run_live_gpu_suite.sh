@@ -19,12 +19,13 @@ PYTHON="${PYTHON:-python3}"
 export PYTHONHASHSEED=0
 export PYTHONDONTWRITEBYTECODE=1
 
-MODEL_7B="${MODEL_7B:-Qwen/Qwen2.5-7B-Instruct}"
+MODEL_7B="${MODEL_7B:-/root/models/Qwen2.5-7B-Instruct}"
 MODEL_14B="${MODEL_14B:-Qwen/Qwen2.5-14B-Instruct}"
-TRACE_ROOT="${TRACE_ROOT:-$REPO/Heter-Bench/TaskData}"
+TRACE_ROOT="${TRACE_ROOT:-/root/eval_data/traces}"
 RECORDS_ROOT="${RECORDS_ROOT:-/root/eval_data/realgpu_live}"
 OUT_ROOT="${OUT_ROOT:-$REPO/Heter-Bench/RealGPU_Live_Results}"
-CALIBRATION_FILE="${CALIBRATION_FILE:-$OUT_ROOT/a100_calibrated_profiles.json}"
+CALIBRATION_FILE="${CALIBRATION_FILE:-$OUT_ROOT/a100_calibrated_tight.json}"
+MEM_FRACTION="${MEM_FRACTION:-0.30}"
 PORT="${PORT:-30000}"
 WARMUP_S="${WARMUP_S:-180}"
 TARGET_RHO="${TARGET_RHO:-0.65}"
@@ -65,13 +66,14 @@ run_pilot() {
 }
 
 run_e1() {
-  echo "[live_suite] === E1 Main Table (50 runs) ==="
+  echo "[live_suite] === E1 Main Table (mem_fraction=$MEM_FRACTION) ==="
   "$PYTHON" "$SCRIPT_DIR/run_live_gpu.py" \
     --group e1_main \
-    --profiles a100_qwen25_7b_bf16,a100_qwen25_14b_bf16 \
+    --profiles a100_qwen25_7b_bf16 \
     --datasets sharegpt,bailian,heter_omni_mix \
     --arms lru,tlru,slru,lfu,heter_cache \
     --heter-mods 0,1,2 \
+    --mem-fraction "$MEM_FRACTION" \
     --warmup-s "$WARMUP_S" \
     --target-rho "$TARGET_RHO" --anchor-rho "$TARGET_RHO" \
     --calibration "$CALIBRATION_FILE" \
@@ -83,14 +85,14 @@ run_e1() {
 }
 
 run_e2() {
-  echo "[live_suite] === E2 Capacity Sweep (20 runs, 14B f=0.5,0.6,0.7,0.9) ==="
+  echo "[live_suite] === E2 Capacity Sweep (7B f=0.25,0.35,0.45,0.60) ==="
   "$PYTHON" "$SCRIPT_DIR/run_live_gpu.py" \
     --group e2_cap_sweep \
-    --profiles a100_qwen25_14b_bf16 \
+    --profiles a100_qwen25_7b_bf16 \
     --datasets heter_omni_mix \
     --arms lru,tlru,slru,lfu,heter_cache \
     --heter-mods 0 \
-    --mem-fractions "0.5,0.6,0.7,0.9" \
+    --mem-fractions "0.25,0.35,0.45,0.60" \
     --warmup-s "$WARMUP_S" \
     --target-rho "$TARGET_RHO" --anchor-rho "$TARGET_RHO" \
     --calibration "$CALIBRATION_FILE" \
@@ -103,13 +105,14 @@ run_e2() {
 }
 
 run_e3() {
-  echo "[live_suite] === E3 Load Sweep (20 runs, 14B rho=0.40,0.55,0.80,0.90) ==="
+  echo "[live_suite] === E3 Load Sweep (7B rho=0.40,0.55,0.80,0.90, mem_fraction=$MEM_FRACTION) ==="
   "$PYTHON" "$SCRIPT_DIR/run_live_gpu.py" \
     --group e3_rho_sweep \
-    --profiles a100_qwen25_14b_bf16 \
+    --profiles a100_qwen25_7b_bf16 \
     --datasets heter_omni_mix \
     --arms lru,tlru,slru,lfu,heter_cache \
     --heter-mods 0 \
+    --mem-fraction "$MEM_FRACTION" \
     --rho-grid "0.40,0.55,0.80,0.90" \
     --warmup-s "$WARMUP_S" \
     --target-rho "$TARGET_RHO" --anchor-rho "$TARGET_RHO" \
@@ -123,12 +126,13 @@ run_e3() {
 }
 
 run_e4() {
-  echo "[live_suite] === E4 Anchored Ablation (16 runs, 14B) ==="
+  echo "[live_suite] === E4 Anchored Ablation (7B, mem_fraction=$MEM_FRACTION) ==="
   "$PYTHON" "$SCRIPT_DIR/run_live_gpu.py" \
     --group e4_ablation \
-    --profiles a100_qwen25_14b_bf16 \
+    --profiles a100_qwen25_7b_bf16 \
     --datasets heter_omni_mix,bailian \
-    --heter-mods 0,1,2 \
+    --heter-mods 0 \
+    --mem-fraction "$MEM_FRACTION" \
     --ablation-arms wo_stage0_gate,wo_ghost_split,wo_survival_priv,wo_depth_cost \
     --warmup-s "$WARMUP_S" \
     --target-rho "$TARGET_RHO" --anchor-rho "$TARGET_RHO" \
