@@ -10,8 +10,9 @@ v2 统一口径（H100-80GiB 单卡跨模型规模对照）：
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
-from typing import Any, Dict
+import pathlib
+from dataclasses import asdict, dataclass, replace
+from typing import Any, Dict, Optional
 
 
 @dataclass(frozen=True)
@@ -152,8 +153,80 @@ def _build_h100_32b() -> HardwareModelProfile:
     )
 
 
+def _build_a100_7b_bf16() -> HardwareModelProfile:
+    kv_bytes = 2 * 28 * 4 * 128 * 2  # 56 KiB/token (BF16 KV)
+    vram_gib = 80.0
+    weights_gib = 14.17
+    mem_frac = 0.80
+    kv_gib = round(vram_gib * mem_frac - weights_gib, 2)  # 49.83 GiB
+    capacity = int(((vram_gib * mem_frac - weights_gib) * (1024 ** 3)) // kv_bytes)
+    return HardwareModelProfile(
+        profile_id="a100_qwen25_7b_bf16",
+        gpu_name="NVIDIA A100-80GB (80 GiB HBM2e)",
+        model_name="Qwen2.5-7B-Instruct (BF16)",
+        n_layers=28,
+        d_model=3584,
+        n_q_heads=28,
+        n_kv_heads=4,
+        d_head=128,
+        params_total_b=7.61,
+        params_non_emb_b=6.52,
+        vram_gb=80.0,
+        vram_gib=vram_gib,
+        mem_fraction_static=mem_frac,
+        weights_gb=15.22,
+        weights_gib=weights_gib,
+        kv_gib=kv_gib,
+        kv_bytes_per_tok=kv_bytes,
+        kv_hbm_bytes=int(kv_gib * (1024 ** 3)),
+        capacity=capacity,
+        dense_fp8_tflops=312.0,  # dense BF16 TFLOPS for A100-80GB
+        mem_bw_gbps=2039.0,
+        prefill_tokens_per_s=11_963.0,
+        attn_cross_tokens=16_244.0,
+        decode_tokens_per_s=100.0,
+        prefill_base_s=0.003,
+    )
+
+
+def _build_a100_14b_bf16() -> HardwareModelProfile:
+    kv_bytes = 2 * 48 * 8 * 128 * 2  # 192 KiB/token (BF16 KV)
+    vram_gib = 80.0
+    weights_gib = 27.51
+    mem_frac = 0.80
+    kv_gib = round(vram_gib * mem_frac - weights_gib, 2)  # 36.49 GiB
+    capacity = int(((vram_gib * mem_frac - weights_gib) * (1024 ** 3)) // kv_bytes)
+    return HardwareModelProfile(
+        profile_id="a100_qwen25_14b_bf16",
+        gpu_name="NVIDIA A100-80GB (80 GiB HBM2e)",
+        model_name="Qwen2.5-14B-Instruct (BF16)",
+        n_layers=48,
+        d_model=5120,
+        n_q_heads=40,
+        n_kv_heads=8,
+        d_head=128,
+        params_total_b=14.77,
+        params_non_emb_b=13.21,
+        vram_gb=80.0,
+        vram_gib=vram_gib,
+        mem_fraction_static=mem_frac,
+        weights_gb=29.54,
+        weights_gib=weights_gib,
+        kv_gib=kv_gib,
+        kv_bytes_per_tok=kv_bytes,
+        kv_hbm_bytes=int(kv_gib * (1024 ** 3)),
+        capacity=capacity,
+        dense_fp8_tflops=312.0,  # dense BF16 TFLOPS for A100-80GB
+        mem_bw_gbps=2039.0,
+        prefill_tokens_per_s=5_905.0,
+        attn_cross_tokens=13_438.0,
+        decode_tokens_per_s=55.0,
+        prefill_base_s=0.003,
+    )
+
+
 def capacity_for_mem_fraction(profile: HardwareModelProfile, mem_fraction_static: float) -> int:
-    """Compute exact FP8 KV capacity in tokens for a given mem_fraction_static."""
+    """Compute exact KV capacity in tokens for a given mem_fraction_static."""
     kv_bytes_avail = (profile.vram_gib * float(mem_fraction_static) - profile.weights_gib) * (1024 ** 3)
     if kv_bytes_avail <= 0:
         raise ValueError(
@@ -163,12 +236,54 @@ def capacity_for_mem_fraction(profile: HardwareModelProfile, mem_fraction_static
 
 
 DEFAULT_V2_PROFILES = ("h100_qwen25_14b_fp8", "h100_qwen25_32b_fp8")
+DEFAULT_LIVE_A100_PROFILES = ("a100_qwen25_7b_bf16", "a100_qwen25_14b_bf16")
 
 HW_PROFILES: Dict[str, HardwareModelProfile] = {
     "rtx5090_qwen25_7b_fp8": _build_rtx5090_7b(),
     "h100_qwen25_14b_fp8": _build_h100_14b(),
     "h100_qwen25_32b_fp8": _build_h100_32b(),
+    "a100_qwen25_7b_bf16": _build_a100_7b_bf16(),
+    "a100_qwen25_14b_bf16": _build_a100_14b_bf16(),
 }
+
+
+_CALIBRATABLE_FIELDS = (
+    "capacity",
+    "prefill_tokens_per_s",
+    "attn_cross_tokens",
+    "prefill_base_s",
+    "decode_tokens_per_s",
+)
+
+
+def load_calibrated_profiles(path: Optional[pathlib.Path]) -> Dict[str, HardwareModelProfile]:
+    """Merge optional live-GPU calibration JSON overrides onto HW_PROFILES."""
+    merged = dict(HW_PROFILES)
+    if path is None or not pathlib.Path(path).is_file():
+        return merged
+    payload = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    profiles_data = payload.get("profiles", payload)
+    if not isinstance(profiles_data, dict):
+        return merged
+    for pid, entry in profiles_data.items():
+        if pid not in merged or not isinstance(entry, dict):
+            continue
+        overrides: Dict[str, Any] = {}
+        for field_name in _CALIBRATABLE_FIELDS:
+            if field_name not in entry or entry[field_name] is None:
+                continue
+            if field_name == "capacity":
+                overrides[field_name] = int(entry[field_name])
+            else:
+                overrides[field_name] = float(entry[field_name])
+        if "capacity" in overrides:
+            p = merged[pid]
+            kv_bytes = overrides["capacity"] * p.kv_bytes_per_tok
+            overrides["kv_hbm_bytes"] = int(kv_bytes)
+            overrides["kv_gib"] = round(kv_bytes / (1024 ** 3), 2)
+        if overrides:
+            merged[pid] = replace(merged[pid], **overrides)
+    return merged
 
 
 def ablation_variants(l_cross_tokens: float) -> Dict[str, Dict[str, Any]]:

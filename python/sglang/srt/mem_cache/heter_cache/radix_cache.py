@@ -45,6 +45,11 @@ class HeterCacheRadixCache(RadixCache):
         rgate = getattr(self, "_rgate", None)
         if rgate is not None:
             rgate.reset()
+        strategy = getattr(self, "eviction_strategy", None)
+        for ov in getattr(strategy, "victim_overrides", ()) or ():
+            reset_fn = getattr(ov, "reset", None)
+            if callable(reset_fn):
+                reset_fn()
 
     def _record_eviction_regret(self, victim, source: str) -> None:
         """在节点从树上摘除前登记后悔账本与弃权门 stamp（依赖完整父链）。"""

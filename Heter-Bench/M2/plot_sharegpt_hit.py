@@ -33,6 +33,8 @@ PROFILE_TITLES: Dict[str, str] = {
     "h100_qwen25_14b_fp8": "H100 + Qwen2.5-14B",
     "h100_qwen25_32b_fp8": "H100 + Qwen2.5-32B",
     "rtx5090_qwen25_7b_fp8": "RTX 5090 + Qwen2.5-7B",
+    "a100_qwen25_7b_bf16": "A100 + Qwen2.5-7B",
+    "a100_qwen25_14b_bf16": "A100 + Qwen2.5-14B",
 }
 
 
@@ -53,15 +55,16 @@ def _draw_hit_panel(
 ) -> None:
     import numpy as np
 
-    vals: List[float] = [float(cell_data[a]["hit_rate_pct"]) for a in SHAREGPT_ARMS]
-    xs = np.arange(len(SHAREGPT_ARMS))
-    for idx, arm in enumerate(SHAREGPT_ARMS):
+    arms = [a for a in SHAREGPT_ARMS if a in cell_data]
+    vals: List[float] = [float(cell_data[a]["hit_rate_pct"]) for a in arms]
+    xs = np.arange(len(arms))
+    for idx, arm in enumerate(arms):
         ax.bar(xs[idx], vals[idx], width=0.62, **bar_kwargs(arm))
 
     hi = max(vals) if vals else 60.0
     ylim = (0.0, max(65.0, hi * 1.16))
     y_span = ylim[1] - ylim[0]
-    for idx, arm in enumerate(SHAREGPT_ARMS):
+    for idx, arm in enumerate(arms):
         is_hero = arm == "heter_cache"
         ax.text(
             xs[idx],
@@ -80,7 +83,7 @@ def _draw_hit_panel(
     ax.set_ylim(*ylim)
     ax.set_xticks(xs)
     ax.set_xticklabels(
-        [ARM_STYLES[a]["label"] for a in SHAREGPT_ARMS],
+        [ARM_STYLES[a]["label"] for a in arms],
         rotation=22,
         ha="right",
         rotation_mode="anchor",
@@ -109,11 +112,14 @@ def main() -> None:
         axes = [axes]
     fig.subplots_adjust(left=0.09, right=0.99, top=0.73, bottom=0.22, wspace=0.14)
 
+    legend_arms: List[str] = []
     for idx, pid in enumerate(profiles):
         key = f"{pid}__sharegpt__affinity"
         label = chr(ord("a") + idx)
         title = f"({label}) {PROFILE_TITLES.get(pid, pid)}"
         _draw_hit_panel(axes[idx], summary[key], title=title, show_ylabel=(idx == 0))
+        if not legend_arms:
+            legend_arms = [a for a in SHAREGPT_ARMS if a in summary[key]]
 
     handles = [
         Patch(
@@ -122,10 +128,10 @@ def main() -> None:
             hatch=ARM_STYLES[a]["hatch"],
             linewidth=0.7,
         )
-        for a in SHAREGPT_ARMS
+        for a in legend_arms
     ]
-    labels = [ARM_STYLES[a]["label"] for a in SHAREGPT_ARMS]
-    add_shared_legend(fig, handles, labels, ncol=6, y=0.99, fontsize=6.8)
+    labels = [ARM_STYLES[a]["label"] for a in legend_arms]
+    add_shared_legend(fig, handles, labels, ncol=max(1, len(legend_arms)), y=0.99, fontsize=6.8)
 
     out_pdf = save_taco_fig(fig, out_dir / "fig_eval_sharegpt_hit.pdf", png_preview=True)
     plt.close(fig)

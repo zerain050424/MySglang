@@ -71,11 +71,13 @@ def analyze_arm_records(
     *,
     prefill_tokens_per_s: float,
     attn_cross_tokens: Optional[float] = None,
+    warmup_s: float = 0.0,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """分析单个实验臂的 records.jsonl，返回 (summary_metrics, bucket_metrics)。"""
     total_reqs = 0
     served_reqs = 0
     skipped_reqs = 0
+    warmup_reqs = 0
     prompt_tokens = 0
     hit_tokens = 0
     recompute_tokens = 0
@@ -111,14 +113,22 @@ def analyze_arm_records(
                 skipped_reqs += 1
                 continue
 
+            arr_t = r.get("arrival_t")
+            sid = str(r["session_id"])
+            turn = int(r.get("turn", 0))
+            prev_t = last_arrival_by_sid.get(sid)
+            if arr_t is not None:
+                arr_f = float(arr_t)
+                last_arrival_by_sid[sid] = arr_f
+                if warmup_s > 0.0 and arr_f < warmup_s:
+                    warmup_reqs += 1
+                    continue
+
             served_reqs += 1
             plen = int(r["prompt_len"])
             hit = int(r["hit"])
-            turn = int(r.get("turn", 0))
             src = str(r.get("task_name") or "")
             stype = str(r.get("session_type") or "none")
-            sid = str(r["session_id"])
-            arr_t = r.get("arrival_t")
             disp_t = r.get("dispatch_t")
 
             prompt_tokens += plen
@@ -171,13 +181,11 @@ def analyze_arm_records(
 
             if arr_t is not None:
                 arr_f = float(arr_t)
-                prev_t = last_arrival_by_sid.get(sid)
                 if prev_t is not None and turn >= 1:
                     gb = _gap_bucket(max(0.0, arr_f - prev_t))
                     gap_stats[gb][0] += 1
                     gap_stats[gb][1] += plen
                     gap_stats[gb][2] += hit
-                last_arrival_by_sid[sid] = arr_f
 
             if src:
                 source_stats[src][0] += 1
@@ -202,6 +210,8 @@ def analyze_arm_records(
         "total_requests": total_reqs,
         "served_requests": served_reqs,
         "skipped_requests": skipped_reqs,
+        "warmup_requests": warmup_reqs,
+        "warmup_s": float(warmup_s),
         "prompt_tokens": prompt_tokens,
         "hit_tokens": hit_tokens,
         "recompute_tokens": recompute_tokens,
@@ -388,6 +398,7 @@ def extract_cdf_samples(
     *,
     prefill_tokens_per_s: float,
     attn_cross_tokens: Optional[float] = None,
+    warmup_s: float = 0.0,
 ) -> Dict[str, Any]:
     """提取用于 Fig 7 (TTFT CDF) 与 Fig 9 (重算量尾部 CDF) 的紧凑分位数网格。"""
     ttfts_ms: List[float] = []
@@ -401,12 +412,14 @@ def extract_cdf_samples(
             r = json.loads(line)
             if r.get("skipped"):
                 continue
+            arr_t = r.get("arrival_t")
+            if warmup_s > 0.0 and arr_t is not None and float(arr_t) < warmup_s:
+                continue
             plen = int(r["prompt_len"])
             hit = int(r["hit"])
             u_tok = max(0, plen - hit)
             recomp_toks.append(float(u_tok))
 
-            arr_t = r.get("arrival_t")
             disp_t = r.get("dispatch_t")
             first_tok_t = r.get("first_token_t")
             if arr_t is not None and first_tok_t is not None:
@@ -434,6 +447,7 @@ def analyze_dataset(
     prefill_tokens_per_s: float,
     attn_cross_tokens: Optional[float] = None,
     arms: Iterable[str] = ARM_ORDER,
+    warmup_s: float = 0.0,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """汇总单个数据集下所有已完成实验臂的指标，并计算 OPT Gap。"""
     summaries: Dict[str, Dict[str, Any]] = {}
@@ -447,6 +461,7 @@ def analyze_dataset(
             rec_path,
             prefill_tokens_per_s=prefill_tokens_per_s,
             attn_cross_tokens=attn_cross_tokens,
+            warmup_s=warmup_s,
         )
         summaries[arm] = s
         buckets[arm] = b
@@ -537,6 +552,7 @@ def main() -> None:
     parser.add_argument("--records-dir", type=pathlib.Path, required=True)
     parser.add_argument("--out-dir", type=pathlib.Path, required=True)
     parser.add_argument("--datasets", default="mooncake,bailian")
+    parser.add_argument("--warmup-s", type=float, default=0.0)
     args = parser.parse_args()
 
     defaults = {
@@ -570,6 +586,7 @@ def main() -> None:
             ds_rec_dir,
             prefill_tokens_per_s=cfg["prefill_tokens_per_s"],
             attn_cross_tokens=cfg.get("attn_cross_tokens"),
+            warmup_s=args.warmup_s,
         )
         all_summaries[ds] = s
         all_buckets[ds] = b

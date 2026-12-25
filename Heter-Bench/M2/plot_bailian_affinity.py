@@ -39,6 +39,8 @@ PROFILE_STEMS: Dict[str, str] = {
     "h100_qwen25_14b_fp8": "14b",
     "h100_qwen25_32b_fp8": "32b",
     "rtx5090_qwen25_7b_fp8": "5090",
+    "a100_qwen25_7b_bf16": "7b",
+    "a100_qwen25_14b_bf16": "14b",
 }
 
 
@@ -59,6 +61,7 @@ def _auto_latency(vals_ms: List[float]) -> Tuple[List[float], str, str]:
 
 def _draw_bar_panel(
     ax: Any,
+    arms: List[str],
     vals: List[float],
     *,
     title: str,
@@ -69,14 +72,14 @@ def _draw_bar_panel(
 ) -> None:
     import numpy as np
 
-    xs = np.arange(len(BAILIAN_ARMS))
-    for idx, arm in enumerate(BAILIAN_ARMS):
+    xs = np.arange(len(arms))
+    for idx, arm in enumerate(arms):
         ax.bar(xs[idx], vals[idx], width=0.62, **bar_kwargs(arm))
 
     hi = max(vals) if vals else 1.0
     ylim = (0.0, max(hi * 1.28, 1e-6))
     y_span = ylim[1] - ylim[0]
-    for idx, arm in enumerate(BAILIAN_ARMS):
+    for idx, arm in enumerate(arms):
         is_hero = arm == "heter_cache"
         ax.text(
             xs[idx],
@@ -105,7 +108,7 @@ def _draw_bar_panel(
     ax.set_ylabel(ylabel)
     ax.set_ylim(*ylim)
     ax.set_xticks(xs)
-    ax.set_xticklabels([ARM_STYLES[a]["label"] for a in BAILIAN_ARMS], rotation=22, ha="right")
+    ax.set_xticklabels([ARM_STYLES[a]["label"] for a in arms], rotation=22, ha="right")
     style_ax(ax, grid_axis="y")
 
 
@@ -126,12 +129,13 @@ def _plot_profile(
     import matplotlib.pyplot as plt
     from matplotlib.patches import Patch
 
-    hits = [float(cell_data[a]["hit_rate_pct"]) for a in BAILIAN_ARMS]
-    p90_raw_ms = [float(cell_data[a]["ttft_p90_ms"]) for a in BAILIAN_ARMS]
+    arms = [a for a in BAILIAN_ARMS if a in cell_data]
+    hits = [float(cell_data[a]["hit_rate_pct"]) for a in arms]
+    p90_raw_ms = [float(cell_data[a]["ttft_p90_ms"]) for a in arms]
     p90_vals, p90_unit, p90_fmt = _auto_latency(p90_raw_ms)
-    p99_raw_ms = [float(cell_data[a]["ttft_p99_ms"]) for a in BAILIAN_ARMS]
+    p99_raw_ms = [float(cell_data[a]["ttft_p99_ms"]) for a in arms]
     p99_vals, p99_unit, p99_fmt = _auto_latency(p99_raw_ms)
-    wcls = [float(cell_data[a]["whole_chain_loss_pct"]) for a in BAILIAN_ARMS]
+    wcls = [float(cell_data[a]["whole_chain_loss_pct"]) for a in arms]
 
     hit_diff = hits[-1] - hits[0]
     wcl_drop = (wcls[0] - wcls[-1]) / max(1e-6, wcls[0]) * 100.0
@@ -147,6 +151,7 @@ def _plot_profile(
 
     _draw_bar_panel(
         axes[0, 0],
+        arms,
         hits,
         title=f"{panel_labels[0]} Token Hit Ratio (%)",
         ylabel="Hit Ratio (%)",
@@ -156,6 +161,7 @@ def _plot_profile(
     )
     _draw_bar_panel(
         axes[0, 1],
+        arms,
         p90_vals,
         title=f"{panel_labels[1]} TTFT P90 ({p90_unit})",
         ylabel=f"P90 TTFT ({p90_unit})",
@@ -165,6 +171,7 @@ def _plot_profile(
     )
     _draw_bar_panel(
         axes[1, 0],
+        arms,
         p99_vals,
         title=f"{panel_labels[2]} TTFT P99 ({p99_unit})",
         ylabel=f"P99 TTFT ({p99_unit})",
@@ -174,6 +181,7 @@ def _plot_profile(
     )
     _draw_bar_panel(
         axes[1, 1],
+        arms,
         wcls,
         title=f"{panel_labels[3]} Whole-Chain Loss (%)",
         ylabel="WCL (%)",
@@ -189,10 +197,10 @@ def _plot_profile(
             hatch=ARM_STYLES[a]["hatch"],
             linewidth=0.7,
         )
-        for a in BAILIAN_ARMS
+        for a in arms
     ]
-    labels = [ARM_STYLES[a]["label"] for a in BAILIAN_ARMS]
-    add_shared_legend(fig, handles, labels, ncol=6, y=1.01, fontsize=6.8)
+    labels = [ARM_STYLES[a]["label"] for a in arms]
+    add_shared_legend(fig, handles, labels, ncol=max(1, len(arms)), y=1.01, fontsize=6.8)
 
     out_pdf = save_taco_fig(fig, out_dir / f"{out_stem}.pdf", png_preview=True)
     plt.close(fig)

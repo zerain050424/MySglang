@@ -34,6 +34,8 @@ PROFILE_TITLES: Dict[str, str] = {
     "h100_qwen25_14b_fp8": "H100 + Qwen2.5-14B",
     "h100_qwen25_32b_fp8": "H100 + Qwen2.5-32B",
     "rtx5090_qwen25_7b_fp8": "RTX 5090 + Qwen2.5-7B",
+    "a100_qwen25_7b_bf16": "A100 + Qwen2.5-7B",
+    "a100_qwen25_14b_bf16": "A100 + Qwen2.5-14B",
 }
 
 
@@ -66,7 +68,12 @@ def _plot_sweep_panel(
 
     xs = np.arange(len(keys))
     all_ys: List[float] = []
-    for arm in SENS_ARMS:
+    present_arms = [
+        a
+        for a in SENS_ARMS
+        if all(a in summary.get(f"{profile_id}__heter_omni_mix__{key_prefix}{k}", {}) for k in keys)
+    ]
+    for arm in present_arms:
         ys: List[float] = []
         errs: List[float] = []
         for k in keys:

@@ -39,11 +39,15 @@ PROFILE_STEMS: Dict[str, str] = {
     "h100_qwen25_14b_fp8": "14b",
     "h100_qwen25_32b_fp8": "32b",
     "rtx5090_qwen25_7b_fp8": "5090",
+    "a100_qwen25_7b_bf16": "7b",
+    "a100_qwen25_14b_bf16": "14b",
 }
 PROFILE_TITLES: Dict[str, str] = {
     "h100_qwen25_14b_fp8": "H100 + Qwen2.5-14B",
     "h100_qwen25_32b_fp8": "H100 + Qwen2.5-32B",
     "rtx5090_qwen25_7b_fp8": "RTX 5090 + Qwen2.5-7B",
+    "a100_qwen25_7b_bf16": "A100 + Qwen2.5-7B",
+    "a100_qwen25_14b_bf16": "A100 + Qwen2.5-14B",
 }
 
 
