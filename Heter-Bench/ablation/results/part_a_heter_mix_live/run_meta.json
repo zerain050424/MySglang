@@ -1,0 +1,11 @@
+{
+  "group": "e4_ablation",
+  "git_sha": "ec4fa91",
+  "warmup_s": 180.0,
+  "records_dir": "/root/eval_data/realgpu_live/e4_ablation_7b",
+  "anchor_e1_dir": "/root/eval_data/realgpu_live/pilot_7b_tight",
+  "cells": [
+    "a100_qwen25_7b_bf16__heter_omni_mix__affinity__ablation"
+  ],
+  "updated_at": "2026-12-25T09:31:13Z"
+}
