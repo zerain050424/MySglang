@@ -477,29 +477,44 @@ async def _send_sse_generate(
     }
     first_token_t: Optional[float] = None
     last_meta: Dict[str, Any] = {}
+    last_exc: Optional[Exception] = None
 
-    async with session.post(url, json=payload) as resp:
-        resp.raise_for_status()
-        async for raw_line in resp.content:
-            line = raw_line.decode("utf-8", errors="ignore").strip()
-            if not line or not line.startswith("data:"):
+    for attempt in range(2):
+        first_token_t = None
+        last_meta = {}
+        try:
+            async with session.post(url, json=payload) as resp:
+                resp.raise_for_status()
+                async for raw_line in resp.content:
+                    line = raw_line.decode("utf-8", errors="ignore").strip()
+                    if not line or not line.startswith("data:"):
+                        continue
+                    body = line[5:].strip()
+                    if body == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(body)
+                    except json.JSONDecodeError:
+                        continue
+                    meta = chunk.get("meta_info") or {}
+                    if meta:
+                        last_meta = meta
+                    if first_token_t is None:
+                        comp_toks = int(meta.get("completion_tokens", 0) or 0)
+                        has_text = bool(chunk.get("text"))
+                        has_out_ids = bool(chunk.get("output_ids"))
+                        if comp_toks >= 1 or has_text or has_out_ids:
+                            first_token_t = time.monotonic() - run_t0
+            last_exc = None
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt == 0 and exc.__class__.__name__ == "ServerDisconnectedError":
+                await asyncio.sleep(0.1)
                 continue
-            body = line[5:].strip()
-            if body == "[DONE]":
-                break
-            try:
-                chunk = json.loads(body)
-            except json.JSONDecodeError:
-                continue
-            meta = chunk.get("meta_info") or {}
-            if meta:
-                last_meta = meta
-            if first_token_t is None:
-                comp_toks = int(meta.get("completion_tokens", 0) or 0)
-                has_text = bool(chunk.get("text"))
-                has_out_ids = bool(chunk.get("output_ids"))
-                if comp_toks >= 1 or has_text or has_out_ids:
-                    first_token_t = time.monotonic() - run_t0
+            raise
+    if last_exc is not None:
+        raise last_exc
 
     end_t = time.monotonic() - run_t0
     if first_token_t is None:
@@ -545,7 +560,7 @@ async def _replay_open_loop(
 
     url = f"{base_url.rstrip('/')}/generate"
     timeout = aiohttp.ClientTimeout(total=600)
-    connector = aiohttp.TCPConnector(limit=0)
+    connector = aiohttp.TCPConnector(limit=0, force_close=True)
     records: List[Dict[str, Any]] = []
     tasks: List[asyncio.Task] = []
 
@@ -611,7 +626,7 @@ async def _replay_closed_loop_sharegpt(
     url = f"{base_url.rstrip('/')}/generate"
     rng = random.Random(seed)
     timeout = aiohttp.ClientTimeout(total=600)
-    connector = aiohttp.TCPConnector(limit=0)
+    connector = aiohttp.TCPConnector(limit=0, force_close=True)
     records: List[Dict[str, Any]] = []
     sess_tasks: List[asyncio.Task] = []
 
@@ -774,7 +789,8 @@ def _launch_sglang_server(
     policy_config: Optional[dict],
     port: int,
     dtype: str = "bfloat16",
-) -> subprocess.Popen:
+    log_path: Optional[pathlib.Path] = None,
+) -> Tuple[subprocess.Popen, Optional[Any]]:
     cmd = [
         sys.executable,
         "-m",
@@ -804,7 +820,15 @@ def _launch_sglang_server(
     if policy_config:
         cmd.extend(["--radix-eviction-policy-config", json.dumps(policy_config)])
     print(f"[live_gpu] Launching server: {' '.join(cmd)}")
-    return subprocess.Popen(cmd)
+    log_fp = None
+    if log_path is not None:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_fp = log_path.open("w", encoding="utf-8")
+        print(f"[live_gpu] Server log -> {log_path}")
+        proc = subprocess.Popen(cmd, stdout=log_fp, stderr=subprocess.STDOUT)
+    else:
+        proc = subprocess.Popen(cmd)
+    return proc, log_fp
 
 
 def _find_record_file(
@@ -1054,25 +1078,35 @@ def main() -> None:
             if pid not in model_paths:
                 raise ValueError(f"No model path configured for profile {pid}")
             pc = json.loads(cfg_json) if cfg_json else None
-            proc = _launch_sglang_server(
+            log_path = args.records_dir / f"server_{pid}_f{mem_frac:.2f}_{arm}.log"
+            proc, log_fp = _launch_sglang_server(
                 model_paths[pid],
                 mem_frac,
                 arm,
                 pc,
                 args.port,
                 dtype=args.dtype,
+                log_path=log_path,
             )
             base_url = f"http://127.0.0.1:{args.port}"
             try:
                 _wait_health(base_url, timeout_s=300.0)
                 for job in gjobs:
                     _execute_job_on_server(job, base_url)
+            except Exception:
+                if log_path.is_file():
+                    tail = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
+                    print(f"[live_gpu] === Last 40 lines of {log_path} ===")
+                    print("\n".join(tail))
+                raise
             finally:
                 proc.terminate()
                 try:
                     proc.wait(timeout=30)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+                if log_fp is not None:
+                    log_fp.close()
 
     anchor_dir = args.anchor_e1_dir
     if anchor_dir is None:
