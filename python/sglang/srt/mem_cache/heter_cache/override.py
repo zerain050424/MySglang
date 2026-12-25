@@ -165,6 +165,12 @@ class PricedFallback:
         （remain 小的先走，防碎链），再按 id 稳定排序。
         """
         now = self._now() if now is None else float(now)
+        if not getattr(self.params, "use_priced_fallback", True):
+            return (
+                float(getattr(node, "last_access_time", 0.0)),
+                0.0,
+                int(getattr(node, "id", 0)),
+            )
         remain, leaf_len = _chain_tokens(node)
         lam = self._lambda(node, now)
         cost_factor = 1.0 + (remain + leaf_len / 2.0) / float(

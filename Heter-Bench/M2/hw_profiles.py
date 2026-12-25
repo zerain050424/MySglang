@@ -314,6 +314,10 @@ def ablation_variants(l_cross_tokens: float) -> Dict[str, Dict[str, Any]]:
             "share": {"ghost_ratio": 1.0, "ageing_mode": "session_life", "enable_stage0_trans": False},
             "regret_gate": {**base_regret, "gamma": 1.0, "use_survival_priv": True},
         },
+        "wo_stage2_pricing": {
+            "share": {"ghost_ratio": 1.0, "ageing_mode": "session_life"},
+            "regret_gate": {**base_regret, "gamma": 1.0, "use_survival_priv": True, "use_priced_fallback": False},
+        },
     }
 
 

@@ -312,6 +312,7 @@ class RegretGateParams:
     l_cross_tokens: float = 16384.0
     gamma: float = 1.0
     use_survival_priv: bool = True
+    use_priced_fallback: bool = True
 
     def __post_init__(self):
         if self.window_s <= 0:
