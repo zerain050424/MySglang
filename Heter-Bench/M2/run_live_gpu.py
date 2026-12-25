@@ -51,6 +51,7 @@ LIVE_ARMS: Tuple[str, ...] = ("lru", "tlru", "slru", "lfu", "heter_cache")
 NON_FULL_ABLATION_ARMS: Tuple[str, ...] = (
     "wo_stage0_gate",
     "wo_ghost_split",
+    "wo_stage2_pricing",
     "wo_survival_priv",
     "wo_depth_cost",
 )
@@ -58,6 +59,7 @@ DATASET_REL_PATHS: Dict[str, str] = {
     "bailian": "m2/processed/bailian_ab_mix.jsonl",
     "heter_omni_mix": "m2/processed/heter_omni_mix.jsonl",
     "sharegpt": "SharedGPT-multi-turn/Qwen2.5-7B-Instruct/ShareGPT_cleaned_valid_deduplicated_session_data.jsonl",
+    "stage2_microbench": "m2/processed/stage2_microbench_v3_rho65.jsonl",
 }
 DEFAULT_MAX_PROMPT_TOKENS = 32_752
 DEFAULT_CHUNKED_PREFILL_SIZE = 8192

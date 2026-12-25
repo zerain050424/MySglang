@@ -185,13 +185,13 @@ def test_live_gpu_job_matrix_counts_and_grouping():
     assert len(j1) == 50
     assert len(j2) == 20
     assert len(j3) == 20
-    assert len(j4) == 16
-    assert len(j1) + len(j2) + len(j3) + len(j4) == 106
+    assert len(j4) == 20
+    assert len(j1) + len(j2) + len(j3) + len(j4) == 110
 
     # e1_main: 2 models x 5 arms = 10 server launches (instead of 50!)
     assert len(group_jobs_for_server(j1)) == 10
-    # e4_ablation: 1 model x 4 configs = 4 server launches (instead of 16!)
-    assert len(group_jobs_for_server(j4)) == 4
+    # e4_ablation: 1 model x 5 configs = 5 server launches (instead of 20!)
+    assert len(group_jobs_for_server(j4)) == 5
 
 
 def test_mem_fraction_override_tlru_config_and_f_anchor_lookup(tmp_path: pathlib.Path):
