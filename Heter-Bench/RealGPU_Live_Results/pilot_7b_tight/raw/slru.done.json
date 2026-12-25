@@ -1,0 +1,21 @@
+{
+  "cell_id": "a100_qwen25_7b_bf16__heter_omni_mix__f0.30",
+  "arm_key": "slru",
+  "arm": "slru",
+  "policy_config": null,
+  "profile_id": "a100_qwen25_7b_bf16",
+  "dataset": "heter_omni_mix",
+  "mapping": "affinity",
+  "mem_fraction_static": 0.3,
+  "capacity": 184062,
+  "affinity_k": 8,
+  "time_scale": 1.0,
+  "sharegpt_lambda": 1.0503,
+  "window_s": 600.0,
+  "warmup_s": 180.0,
+  "max_new_tokens": 16,
+  "num_records": 1611,
+  "elapsed_s": 604.31,
+  "git_sha": "ec4fa91",
+  "finished_at": "2026-12-25T06:08:41Z"
+}

@@ -1,0 +1,31 @@
+{
+  "cell_id": "a100_qwen25_7b_bf16__heter_omni_mix__affinity__ablation",
+  "arm_key": "wo_depth_cost",
+  "arm": "heter_cache",
+  "policy_config": {
+    "share": {
+      "ghost_ratio": 1.0,
+      "ageing_mode": "session_life"
+    },
+    "regret_gate": {
+      "l_cross_tokens": 24472.9,
+      "gamma": 0.0,
+      "use_survival_priv": true
+    }
+  },
+  "profile_id": "a100_qwen25_7b_bf16",
+  "dataset": "heter_omni_mix",
+  "mapping": "affinity",
+  "mem_fraction_static": 0.3,
+  "capacity": 184062,
+  "affinity_k": 8,
+  "time_scale": 1.0,
+  "sharegpt_lambda": 1.0503,
+  "window_s": 600.0,
+  "warmup_s": 180.0,
+  "max_new_tokens": 16,
+  "num_records": 1611,
+  "elapsed_s": 601.93,
+  "git_sha": "ec4fa91",
+  "finished_at": "2026-12-25T09:31:06Z"
+}

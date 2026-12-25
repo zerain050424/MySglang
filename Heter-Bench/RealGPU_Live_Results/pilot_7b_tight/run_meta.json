@@ -1,0 +1,11 @@
+{
+  "group": "e2_cap_sweep",
+  "git_sha": "ec4fa91",
+  "warmup_s": 180.0,
+  "records_dir": "/root/eval_data/realgpu_live/pilot_7b_tight",
+  "anchor_e1_dir": null,
+  "cells": [
+    "a100_qwen25_7b_bf16__heter_omni_mix__f0.30"
+  ],
+  "updated_at": "2026-12-25T08:40:14Z"
+}

@@ -1,0 +1,11 @@
+{
+  "group": "e1_main",
+  "git_sha": "ec4fa91",
+  "warmup_s": 180.0,
+  "records_dir": "/root/eval_data/realgpu_live/sharegpt_7b_f030",
+  "anchor_e1_dir": null,
+  "cells": [
+    "a100_qwen25_7b_bf16__sharegpt__affinity"
+  ],
+  "updated_at": "2026-12-25T10:38:47Z"
+}
