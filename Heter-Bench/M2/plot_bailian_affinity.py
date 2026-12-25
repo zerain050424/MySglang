@@ -31,6 +31,7 @@ from plot_style import (  # noqa: E402
     apply_taco_style,
     bar_kwargs,
     save_taco_fig,
+    set_bottom_title,
     style_ax,
 )
 
@@ -77,7 +78,7 @@ def _draw_bar_panel(
         ax.bar(xs[idx], vals[idx], width=0.62, **bar_kwargs(arm))
 
     hi = max(vals) if vals else 1.0
-    ylim = (0.0, max(hi * 1.28, 1e-6))
+    ylim = (0.0, max(hi * 1.32, 1e-6))
     y_span = ylim[1] - ylim[0]
     for idx, arm in enumerate(arms):
         is_hero = arm == "heter_cache"
@@ -100,11 +101,11 @@ def _draw_bar_panel(
         hi,
         callout_text,
         color=callout_color,
-        y_offset=0.11 * y_span,
+        y_offset=0.13 * y_span,
         fontsize=6.2,
     )
 
-    ax.set_title(title, pad=6)
+    set_bottom_title(ax, title, y=-0.37)
     ax.set_ylabel(ylabel)
     ax.set_ylim(*ylim)
     ax.set_xticks(xs)
@@ -145,8 +146,8 @@ def _plot_profile(
     fig, axes = plt.subplots(
         2,
         2,
-        figsize=(TACO_TEXTWIDTH_IN, 3.50),
-        gridspec_kw={"wspace": 0.28, "hspace": 0.52},
+        figsize=(TACO_TEXTWIDTH_IN, 3.70),
+        gridspec_kw={"wspace": 0.28, "hspace": 0.72},
     )
 
     _draw_bar_panel(
@@ -200,7 +201,7 @@ def _plot_profile(
         for a in arms
     ]
     labels = [ARM_STYLES[a]["label"] for a in arms]
-    add_shared_legend(fig, handles, labels, ncol=max(1, len(arms)), y=1.01, fontsize=6.8)
+    add_shared_legend(fig, handles, labels, ncol=max(1, len(arms)), y=0.99, fontsize=6.8)
 
     out_pdf = save_taco_fig(fig, out_dir / f"{out_stem}.pdf", png_preview=True)
     plt.close(fig)

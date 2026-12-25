@@ -397,6 +397,19 @@ def annotate_gain(
     )
 
 
+def set_bottom_title(ax: Any, title: str, *, y: float = -0.32, fontsize: float = 7.6) -> Any:
+    """将子图标题放在子图正下方（居中于 x 轴/标签下方）。"""
+    return ax.text(
+        0.5,
+        y,
+        title,
+        transform=ax.transAxes,
+        ha="center",
+        va="top",
+        fontsize=fontsize,
+    )
+
+
 def save_taco_fig(
     fig: Any,
     pdf_path: str | pathlib.Path,

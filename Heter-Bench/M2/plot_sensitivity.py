@@ -26,6 +26,7 @@ from plot_style import (  # noqa: E402
     apply_taco_style,
     line_kwargs,
     save_taco_fig,
+    set_bottom_title,
     style_ax,
 )
 
@@ -96,7 +97,7 @@ def _plot_sweep_panel(
 
     lo = max(0.0, min(all_ys, default=0.0) - 3.0)
     hi = min(100.0, max(all_ys, default=60.0) + 3.0)
-    ax.set_title(title, pad=6)
+    set_bottom_title(ax, title, y=-0.43)
     if show_ylabel:
         ax.set_ylabel("Token Hit Ratio (%)")
     ax.set_xlabel(xlabel)
@@ -128,8 +129,8 @@ def main() -> None:
     rho_summary = _load_summary(args.results_root / "e3_rho_sweep")
 
     ncols = len(profiles)
-    fig, axes = plt.subplots(2, ncols, figsize=(TACO_TEXTWIDTH_IN, 3.35), squeeze=False)
-    fig.subplots_adjust(left=0.09, right=0.99, top=0.86, bottom=0.11, wspace=0.18, hspace=0.68)
+    fig, axes = plt.subplots(2, ncols, figsize=(TACO_TEXTWIDTH_IN, 3.80), squeeze=False)
+    fig.subplots_adjust(left=0.09, right=0.99, top=0.90, bottom=0.16, wspace=0.18, hspace=0.86)
 
     for col, pid in enumerate(profiles):
         short = PROFILE_TITLES.get(pid, pid)

@@ -25,6 +25,7 @@ from plot_style import (  # noqa: E402
     apply_taco_style,
     bar_kwargs,
     save_taco_fig,
+    set_bottom_title,
     style_ax,
 )
 
@@ -77,7 +78,7 @@ def _draw_hit_panel(
             color="#004C77" if is_hero else "#222222",
         )
 
-    ax.set_title(title, pad=6)
+    set_bottom_title(ax, title, y=-0.31)
     if show_ylabel:
         ax.set_ylabel("Token Hit Ratio (%)")
     ax.set_ylim(*ylim)
@@ -107,10 +108,10 @@ def main() -> None:
     apply_taco_style()
     summary = _load_summary(args.results_root)
 
-    fig, axes = plt.subplots(1, len(profiles), figsize=(TACO_TEXTWIDTH_IN, 2.00))
+    fig, axes = plt.subplots(1, len(profiles), figsize=(TACO_TEXTWIDTH_IN, 2.15))
     if len(profiles) == 1:
         axes = [axes]
-    fig.subplots_adjust(left=0.09, right=0.99, top=0.73, bottom=0.22, wspace=0.14)
+    fig.subplots_adjust(left=0.09, right=0.99, top=0.80, bottom=0.28, wspace=0.14)
 
     legend_arms: List[str] = []
     for idx, pid in enumerate(profiles):

@@ -30,6 +30,7 @@ from plot_style import (  # noqa: E402
     bar_kwargs,
     line_kwargs,
     save_taco_fig,
+    set_bottom_title,
     style_ax,
 )
 
@@ -114,7 +115,7 @@ def _draw_bar_panel(
             color="#004C77" if is_hero else "#222222",
         )
 
-    ax.set_title(title, pad=6)
+    set_bottom_title(ax, title, y=-0.37)
     ax.set_ylabel(ylabel)
     ax.set_ylim(*ylim)
     ax.set_xticks(xs)
@@ -132,7 +133,7 @@ def _draw_turn_panel(ax: Any, cell_buckets: Dict[str, Any], arms: List[str], *, 
         ys = [float(tb.get(b, {}).get("hit_rate_pct", 0.0)) for b in TURN_BUCKETS]
         ax.plot(xs, ys, **line_kwargs(arm, show_markers=True))
 
-    ax.set_title(title, pad=6)
+    set_bottom_title(ax, title, y=-0.37)
     ax.set_ylabel("Hit Ratio (%)")
     ax.set_xlabel("Turn Depth")
     ax.set_ylim(0.0, 105.0)
@@ -164,8 +165,8 @@ def _plot_profile(
     fig, axes = plt.subplots(
         2,
         2,
-        figsize=(TACO_TEXTWIDTH_IN, 3.55),
-        gridspec_kw={"wspace": 0.28, "hspace": 0.52},
+        figsize=(TACO_TEXTWIDTH_IN, 3.75),
+        gridspec_kw={"wspace": 0.28, "hspace": 0.74},
     )
 
     _draw_bar_panel(
@@ -207,7 +208,7 @@ def _plot_profile(
         for a in arms
     ]
     labels = [ARM_STYLES[a]["label"] for a in arms]
-    add_shared_legend(fig, handles, labels, ncol=6, y=1.01, fontsize=6.8)
+    add_shared_legend(fig, handles, labels, ncol=6, y=0.99, fontsize=6.8)
 
     out_pdf = save_taco_fig(fig, out_dir / f"{out_stem}.pdf", png_preview=True)
     plt.close(fig)
@@ -222,10 +223,10 @@ def _plot_csr_summary(
     import matplotlib.pyplot as plt
     from matplotlib.patches import Patch
 
-    fig, axes = plt.subplots(1, len(profiles), figsize=(TACO_TEXTWIDTH_IN, 2.05))
+    fig, axes = plt.subplots(1, len(profiles), figsize=(TACO_TEXTWIDTH_IN, 2.20))
     if len(profiles) == 1:
         axes = [axes]
-    fig.subplots_adjust(left=0.09, right=0.99, top=0.73, bottom=0.23, wspace=0.16)
+    fig.subplots_adjust(left=0.09, right=0.99, top=0.80, bottom=0.28, wspace=0.16)
 
     arms_legend: List[str] = []
     for idx, pid in enumerate(profiles):
@@ -256,7 +257,7 @@ def _plot_csr_summary(
         )
         for a in arms_legend
     ]
-    add_shared_legend(fig, handles, [ARM_STYLES[a]["label"] for a in arms_legend], ncol=6, y=1.03, fontsize=6.8)
+    add_shared_legend(fig, handles, [ARM_STYLES[a]["label"] for a in arms_legend], ncol=6, y=0.99, fontsize=6.8)
     out_pdf = save_taco_fig(fig, out_dir / "fig_eval_omni_csr.pdf", png_preview=True)
     plt.close(fig)
     return out_pdf

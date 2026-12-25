@@ -28,6 +28,7 @@ from plot_style import (  # noqa: E402
     add_shared_legend,
     apply_taco_style,
     save_taco_fig,
+    set_bottom_title,
     style_ax,
 )
 
@@ -103,7 +104,7 @@ def _draw_hit_csr_panel(ax: Any, hm_sum: Dict[str, Any], variants: List[str]) ->
             color="#004C77" if is_full else "#444444",
         )
 
-    ax.set_title("(a) Heter-Mix: Hit% (dark) & CSR% (light)", pad=6)
+    set_bottom_title(ax, "(a) Heter-Mix: Hit% (dark) & CSR% (light)", y=-0.47, fontsize=7.4)
     ax.set_ylabel("Ratio (%)")
     ax.set_ylim(*ylim)
     ax.set_xticks(xs)
@@ -149,7 +150,7 @@ def _draw_5var_panel(
             color="#004C77" if is_full else "#222222",
         )
 
-    ax.set_title(title, pad=6)
+    set_bottom_title(ax, title, y=-0.47, fontsize=7.4)
     ax.set_ylabel(ylabel, labelpad=2.5)
     ax.set_xlim(-0.55, len(variants) - 0.45)
     ax.set_ylim(*ylim)
@@ -198,7 +199,7 @@ def _draw_bailian_grouped(ax: Any, b_sum: Dict[str, Any], b_buck: Dict[str, Any]
                 color="#004C77" if is_full else "#222222",
             )
 
-    ax.set_title("(d) Bailian: Overall & Turn 8+ Hit%", pad=6)
+    set_bottom_title(ax, "(d) Bailian: Overall & Turn 8+ Hit%", y=-0.47, fontsize=7.4)
     ax.set_ylabel("Hit Ratio (%)", labelpad=2.5)
     ax.set_ylim(*ylim)
     ax.set_xticks(xs)
@@ -239,8 +240,8 @@ def main() -> None:
     else:
         p90_vals, p90_unit, p90_fmt = [x / 1000.0 for x in p90_raw_ms], "s", "{:.1f}"
 
-    fig, axes = plt.subplots(2, 2, figsize=(TACO_TEXTWIDTH_IN, 3.55))
-    fig.subplots_adjust(left=0.09, right=0.99, top=0.87, bottom=0.16, wspace=0.25, hspace=0.84)
+    fig, axes = plt.subplots(2, 2, figsize=(TACO_TEXTWIDTH_IN, 3.90))
+    fig.subplots_adjust(left=0.09, right=0.99, top=0.90, bottom=0.18, wspace=0.25, hspace=0.98)
 
     _draw_hit_csr_panel(axes[0, 0], hm_sum, hm_vars)
     _draw_5var_panel(
