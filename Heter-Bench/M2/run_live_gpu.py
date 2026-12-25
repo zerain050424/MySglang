@@ -99,6 +99,8 @@ def _policy_config_for_arm(arm: str, profile: HardwareModelProfile, explicit_cfg
         return explicit_cfg
     if arm == "heter_cache":
         return {"regret_gate": {"l_cross_tokens": float(profile.attn_cross_tokens)}}
+    if arm == "tlru":
+        return {"threshold": 2048, "next_prompt_estimate": 256}
     return None
 
 
@@ -433,10 +435,12 @@ def _load_sharegpt_sessions(
     return parsed
 
 
-def _wait_health(base_url: str, timeout_s: float = 300.0) -> None:
+def _wait_health(base_url: str, timeout_s: float = 300.0, proc: Optional[subprocess.Popen] = None) -> None:
     deadline = time.monotonic() + timeout_s
     url = f"{base_url.rstrip('/')}/health"
     while time.monotonic() < deadline:
+        if proc is not None and proc.poll() is not None:
+            raise RuntimeError(f"Server exited early with code {proc.returncode} before becoming healthy")
         try:
             with urllib.request.urlopen(url, timeout=5.0) as resp:
                 if resp.status == 200:
@@ -1090,7 +1094,7 @@ def main() -> None:
             )
             base_url = f"http://127.0.0.1:{args.port}"
             try:
-                _wait_health(base_url, timeout_s=300.0)
+                _wait_health(base_url, timeout_s=300.0, proc=proc)
                 for job in gjobs:
                     _execute_job_on_server(job, base_url)
             except Exception:
