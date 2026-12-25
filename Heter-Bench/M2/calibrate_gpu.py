@@ -37,7 +37,7 @@ DEFAULT_WINDOW_SPECS: Dict[str, float] = {
     "heter_omni_mix": 600.0,
 }
 
-DEFAULT_PROBE_LENGTHS: Tuple[int, ...] = (512, 2048, 4096, 8192, 16384, 32768)
+DEFAULT_PROBE_LENGTHS: Tuple[int, ...] = (512, 2048, 4096, 8192, 16384, 30720)
 
 DATASET_REL_PATHS: Dict[str, str] = {
     "bailian": "m2/processed/bailian_ab_mix.jsonl",
@@ -227,9 +227,13 @@ def _http_json(url: str, payload: Optional[Dict[str, Any]] = None, timeout_s: fl
         headers=headers,
         method="POST" if data is not None else "GET",
     )
-    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-        raw = resp.read().decode("utf-8")
-        return json.loads(raw) if raw.strip() else {}
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw.strip() else {}
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace") if exc.fp is not None else ""
+        raise RuntimeError(f"HTTP {exc.code} {exc.reason} from {url}: {body[:500]}") from exc
 
 
 def _wait_health(base_url: str, timeout_s: float = 300.0) -> None:
@@ -246,21 +250,39 @@ def _wait_health(base_url: str, timeout_s: float = 300.0) -> None:
     raise TimeoutError(f"SGLang server at {base_url} did not become healthy within {timeout_s}s")
 
 
-def _probe_server_capacity(base_url: str) -> Optional[int]:
+def _probe_server_info(base_url: str) -> Tuple[Optional[int], Optional[int]]:
+    """Return (max_total_num_tokens, context_len) probed from the running SGLang server."""
+    cap: Optional[int] = None
+    ctx_len: Optional[int] = None
     for endpoint in ("/get_server_info", "/server_info"):
         try:
             info = _http_json(f"{base_url.rstrip('/')}{endpoint}", timeout_s=15.0)
-            for key in ("max_total_num_tokens", "kv_cache_tokens"):
-                if key in info and info[key] is not None:
-                    return int(info[key])
+            if cap is None:
+                for key in ("max_total_num_tokens", "kv_cache_tokens"):
+                    if key in info and info[key] is not None:
+                        cap = int(info[key])
+                        break
+            if ctx_len is None and info.get("context_length") is not None:
+                ctx_len = int(info["context_length"])
+            if ctx_len is None and info.get("context_len") is not None:
+                ctx_len = int(info["context_len"])
             internal = info.get("internal_states")
             if isinstance(internal, list) and internal and isinstance(internal[0], dict):
-                val = internal[0].get("max_total_num_tokens")
-                if val is not None:
-                    return int(val)
+                st = internal[0]
+                if cap is None and st.get("max_total_num_tokens") is not None:
+                    cap = int(st["max_total_num_tokens"])
+                if ctx_len is None and st.get("context_len") is not None:
+                    ctx_len = int(st["context_len"])
+            if cap is not None and ctx_len is not None:
+                break
         except Exception:
             continue
-    return None
+    return cap, ctx_len
+
+
+def _probe_server_capacity(base_url: str) -> Optional[int]:
+    cap, _ = _probe_server_info(base_url)
+    return cap
 
 
 def _flush_cache(base_url: str) -> None:
@@ -311,7 +333,10 @@ def run_live_calibration(
     repeats: int = 3,
 ) -> Dict[str, Any]:
     _wait_health(base_url, timeout_s=180.0)
-    cap = _probe_server_capacity(base_url)
+    cap, ctx_len = _probe_server_info(base_url)
+    max_probe_len = (ctx_len - 16) if ctx_len is not None and ctx_len > 64 else None
+    if max_probe_len is not None:
+        print(f"[calibrate] Server capacity={cap}, context_len={ctx_len} -> max_probe_len={max_probe_len}")
 
     # Warmup (CUDA kernels / graphs)
     _flush_cache(base_url)
@@ -323,6 +348,9 @@ def run_live_calibration(
 
     for li, length in enumerate(probe_lengths):
         if cap is not None and length >= int(cap * 0.85):
+            continue
+        if max_probe_len is not None and length > max_probe_len:
+            print(f"[calibrate] Skip L={length} (> max_probe_len={max_probe_len})")
             continue
         samples: List[float] = []
         for r in range(repeats):

@@ -59,7 +59,7 @@ DATASET_REL_PATHS: Dict[str, str] = {
     "heter_omni_mix": "m2/processed/heter_omni_mix.jsonl",
     "sharegpt": "SharedGPT-multi-turn/Qwen2.5-7B-Instruct/ShareGPT_cleaned_valid_deduplicated_session_data.jsonl",
 }
-DEFAULT_MAX_PROMPT_TOKENS = 131_072
+DEFAULT_MAX_PROMPT_TOKENS = 32_752
 DEFAULT_CHUNKED_PREFILL_SIZE = 8192
 DEFAULT_PAGE_SIZE = 16
 
@@ -799,6 +799,8 @@ def _launch_sglang_server(
         "--port",
         str(port),
     ]
+    if arm == "heter_cache":
+        cmd.append("--enable-heter-cache")
     if policy_config:
         cmd.extend(["--radix-eviction-policy-config", json.dumps(policy_config)])
     print(f"[live_gpu] Launching server: {' '.join(cmd)}")
